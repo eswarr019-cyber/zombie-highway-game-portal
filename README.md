@@ -19,7 +19,15 @@ npm run dev
 ### Game
 Open Unity 6, create a 3D URP project, and copy the scripts from `zombie-highway-unity/Scripts` into `Assets/`.
 
-## Deploy
-Connect the repo to Railway as a **Website** for free static hosting of the portal.
+## Deploy to Railway (important)
+
+This is a monorepo. Railway's Railpack looks at the root by default and fails because the Next.js app is in a subdirectory.
+
+**Fix:**
+1. In Railway, open your service → **Settings** tab.
+2. Set **Root Directory** to `game-portal` (no leading slash).
+3. Redeploy.
+
+Railway will then only build the Next.js project and serve the static export for free from the CDN.
 
 Repo: https://github.com/eswarr019-cyber/zombie-highway-game-portal
