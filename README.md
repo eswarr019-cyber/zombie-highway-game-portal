@@ -1,2 +1,25 @@
-# zombie-highway-game-portal
-3D game portal with login/dashboard and Zombie Highway Survival Unity starter scripts
+# Zombie Highway Game Portal
+
+Worldwide single-player 3D game platform starter.
+
+## Contents
+
+- **`game-portal/`** — Next.js login + dashboard (static export, ready for free Railway CDN hosting)
+- **`zombie-highway-unity/`** — Unity 6 URP C# scripts for Zombie Highway Survival prototype
+
+## Quick start
+
+### Portal
+```bash
+cd game-portal
+npm install
+npm run dev
+```
+
+### Game
+Open Unity 6, create a 3D URP project, and copy the scripts from `zombie-highway-unity/Scripts` into `Assets/`.
+
+## Deploy
+Connect the repo to Railway as a **Website** for free static hosting of the portal.
+
+Repo: https://github.com/eswarr019-cyber/zombie-highway-game-portal
