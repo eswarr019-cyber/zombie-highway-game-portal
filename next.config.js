@@ -1,10 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  output: 'export', // Static export for free Railway CDN hosting
   images: {
     unoptimized: true,
   },
-  trailingSlash: true,
+  // Removed static export so we can use API routes + Postgres
 };
 
 module.exports = nextConfig;
