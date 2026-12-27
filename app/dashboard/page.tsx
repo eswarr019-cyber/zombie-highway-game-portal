@@ -8,36 +8,41 @@ const games = [
     id: 'zombie-highway',
     title: 'Zombie Highway Survival',
     description: 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.',
-    status: 'In Development',
-    image: '🚗',
+    status: 'Play Now',
+    image: '/games/zombie-highway.jpg',
+    playable: true,
   },
   {
     id: 'galaxy-explorer',
     title: 'Galaxy Planet Explorer',
     description: 'Explore planets, collect resources, and unlock new galaxies.',
     status: 'Coming Soon',
-    image: '🌌',
+    image: '/games/galaxy.jpg',
+    playable: false,
   },
   {
     id: 'dino-island',
     title: 'Dinosaur Island Survival',
     description: 'Survive, hunt, build shelters, and escape dangerous dinosaurs.',
     status: 'Coming Soon',
-    image: '🦖',
+    image: '/games/dino.jpg',
+    playable: false,
   },
   {
     id: 'deep-sea',
     title: 'Deep Sea Treasure Hunter',
     description: 'Dive into underwater cities, discover treasure, and avoid sharks.',
     status: 'Coming Soon',
-    image: '🦈',
+    image: '/games/deepsea.jpg',
+    playable: false,
   },
   {
     id: 'offroad',
     title: 'Extreme Off-Road Challenge',
     description: 'Climb mountains, cross rivers, and conquer impossible tracks.',
     status: 'Coming Soon',
-    image: '🏔️',
+    image: '/games/offroad.jpg',
+    playable: false,
   },
 ];
 
@@ -57,6 +62,12 @@ export default function Dashboard() {
   const logout = () => {
     localStorage.removeItem('user');
     router.push('/');
+  };
+
+  const handlePlay = (gameId: string, playable: boolean) => {
+    if (playable) {
+      router.push(`/play/${gameId}`);
+    }
   };
 
   if (!user) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
@@ -88,25 +99,38 @@ export default function Dashboard() {
           {games.map((game) => (
             <div
               key={game.id}
-              className="bg-slate-900 border border-slate-800 rounded-2xl p-6 hover:border-red-500/50 transition group"
+              className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden hover:border-red-500/50 transition group"
             >
-              <div className="text-5xl mb-4">{game.image}</div>
-              <h3 className="text-xl font-semibold mb-2">{game.title}</h3>
-              <p className="text-slate-400 text-sm mb-4">{game.description}</p>
-              <div className="flex items-center justify-between">
-                <span className={`text-xs px-3 py-1 rounded-full ${
-                  game.status === 'In Development'
-                    ? 'bg-amber-500/20 text-amber-300'
-                    : 'bg-slate-800 text-slate-400'
-                }`}>
-                  {game.status}
-                </span>
-                <button
-                  className="px-4 py-2 bg-red-600 hover:bg-red-500 rounded-lg text-sm font-medium opacity-0 group-hover:opacity-100 transition"
-                  disabled={game.status !== 'In Development'}
-                >
-                  Play
-                </button>
+              <div className="aspect-video overflow-hidden">
+                <img
+                  src={game.image}
+                  alt={game.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                />
+              </div>
+              <div className="p-6">
+                <h3 className="text-xl font-semibold mb-2">{game.title}</h3>
+                <p className="text-slate-400 text-sm mb-4">{game.description}</p>
+                <div className="flex items-center justify-between">
+                  <span className={`text-xs px-3 py-1 rounded-full ${
+                    game.playable
+                      ? 'bg-green-500/20 text-green-300'
+                      : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {game.status}
+                  </span>
+                  <button
+                    onClick={() => handlePlay(game.id, game.playable)}
+                    className={`px-4 py-2 rounded-lg text-sm font-medium transition ${
+                      game.playable
+                        ? 'bg-red-600 hover:bg-red-500 opacity-100'
+                        : 'bg-slate-700 text-slate-500 cursor-not-allowed opacity-0 group-hover:opacity-100'
+                    }`}
+                    disabled={!game.playable}
+                  >
+                    Play
+                  </button>
+                </div>
               </div>
             </div>
           ))}
