@@ -66,7 +66,7 @@ export default function Dashboard() {
 
   const handlePlay = (gameId: string, playable: boolean) => {
     if (playable) {
-      router.push(`/play/${gameId}`);
+      router.push('/play/zombie-highway');
     }
   };
 
