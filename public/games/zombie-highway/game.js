@@ -1,158 +1,171 @@
 import * as THREE from 'three';
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0a12);
-scene.fog = new THREE.Fog(0x0a0a12, 20, 80);
+scene.background = new THREE.Color(0x111118);
+scene.fog = new THREE.Fog(0x111118, 30, 90);
 
-const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 4.2, 8);
+const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 5.5, 10);
+camera.lookAt(0, 1, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-// Lights
-scene.add(new THREE.AmbientLight(0x404060, 0.6));
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
-dirLight.position.set(5, 10, 5);
-scene.add(dirLight);
-const headLight = new THREE.PointLight(0xfff0aa, 2, 30);
-headLight.position.set(0, 1.5, 4);
-scene.add(headLight);
+// Lighting
+scene.add(new THREE.AmbientLight(0x505060, 0.7));
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.1);
+sun.position.set(8, 15, 5);
+scene.add(sun);
 
 // Road
-const roadGeo = new THREE.PlaneGeometry(12, 200);
-const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a32, roughness: 0.9 });
-const road = new THREE.Mesh(roadGeo, roadMat);
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(14, 300),
+  new THREE.MeshStandardMaterial({ color: 0x3a3a42, roughness: 0.95 })
+);
 road.rotation.x = -Math.PI / 2;
-road.position.z = -50;
+road.position.z = -80;
 scene.add(road);
 
-// Lane lines
-const lineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
-for (let i = 0; i < 40; i++) {
-  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 3), lineMat);
-  line.rotation.x = -Math.PI / 2;
-  line.position.set(0, 0.02, -i * 5);
-  scene.add(line);
+// Center dashes
+const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+const dashes = [];
+for (let i = 0; i < 50; i++) {
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 4), dashMat);
+  d.rotation.x = -Math.PI / 2;
+  d.position.set(0, 0.03, -i * 6);
+  scene.add(d);
+  dashes.push(d);
 }
 
-// Car
-const carGroup = new THREE.Group();
+// Car group
+const car = new THREE.Group();
 const body = new THREE.Mesh(
-  new THREE.BoxGeometry(1.8, 0.6, 3.2),
-  new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.4, roughness: 0.3 })
+  new THREE.BoxGeometry(2.0, 0.7, 3.6),
+  new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.5, roughness: 0.25 })
 );
-body.position.y = 0.5;
-carGroup.add(body);
+body.position.y = 0.55;
+car.add(body);
 
-const cabin = new THREE.Mesh(
-  new THREE.BoxGeometry(1.5, 0.5, 1.4),
-  new THREE.MeshStandardMaterial({ color: 0x111827 })
+const roof = new THREE.Mesh(
+  new THREE.BoxGeometry(1.7, 0.55, 1.6),
+  new THREE.MeshStandardMaterial({ color: 0x1f2937 })
 );
-cabin.position.set(0, 1.0, -0.2);
-carGroup.add(cabin);
+roof.position.set(0, 1.15, -0.3);
+car.add(roof);
+
+// Simple windows
+const win = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5, 0.4, 0.1),
+  new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
+);
+win.position.set(0, 1.15, 0.5);
+car.add(win);
 
 // Wheels
-const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 12);
+const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
 const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111 });
-[[-0.9, 0.35, 1.1], [0.9, 0.35, 1.1], [-0.9, 0.35, -1.1], [0.9, 0.35, -1.1]].forEach(([x, y, z]) => {
+[[-1.0, 0.38, 1.3], [1.0, 0.38, 1.3], [-1.0, 0.38, -1.3], [1.0, 0.38, -1.3]].forEach(([x,y,z]) => {
   const w = new THREE.Mesh(wheelGeo, wheelMat);
   w.rotation.z = Math.PI / 2;
   w.position.set(x, y, z);
-  carGroup.add(w);
+  car.add(w);
 });
 
-scene.add(carGroup);
+scene.add(car);
 
-// Game state
+// State
 let playerX = 0;
-let speed = 0.18;
+const speed = 0.22;
 let distance = 0;
 let score = 0;
 let fuel = 100;
 let gameOver = false;
-let latched = [];
-let zombies = [];
-let obstacles = [];
-let bullets = [];
+let latched = []; // {mesh, side}
+
+const zombies = [];
+const obstacles = [];
+const bullets = [];
 
 const zombieMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
-const obstacleMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
+const obsMat = new THREE.MeshStandardMaterial({ color: 0x57534e });
 
 function spawnZombie() {
   const side = Math.random() < 0.5 ? -1 : 1;
-  const z = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.5), zombieMat);
-  z.position.set(side * (4 + Math.random() * 2), 0.8, -40 - Math.random() * 20);
-  z.userData = { speed: 0.08 + Math.random() * 0.06, hp: 1 };
+  const z = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.7, 0.55), zombieMat);
+  z.position.set(side * (5.5 + Math.random() * 1.5), 0.85, -45 - Math.random() * 25);
+  z.userData = { speed: 0.12 + Math.random() * 0.08 };
   scene.add(z);
   zombies.push(z);
 }
 
 function spawnObstacle() {
-  const o = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 1.2), obstacleMat);
-  o.position.set((Math.random() - 0.5) * 6, 0.4, -50 - Math.random() * 30);
+  const o = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.4), obsMat);
+  o.position.set((Math.random() - 0.5) * 7, 0.45, -60 - Math.random() * 40);
   scene.add(o);
   obstacles.push(o);
 }
 
-setInterval(() => { if (!gameOver) spawnZombie(); }, 800);
-setInterval(() => { if (!gameOver) spawnObstacle(); }, 2200);
+setInterval(() => !gameOver && spawnZombie(), 700);
+setInterval(() => !gameOver && spawnObstacle(), 2000);
 
-let touchLeft = false, touchRight = false, touchShoot = false;
+let tLeft = false, tRight = false, tShoot = false;
 let lastShot = 0;
 
 function shoot() {
-  const now = Date.now();
-  if (now - lastShot < 150) return;
-  lastShot = now;
+  if (Date.now() - lastShot < 140) return;
+  lastShot = Date.now();
   const b = new THREE.Mesh(
-    new THREE.SphereGeometry(0.08, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    new THREE.SphereGeometry(0.09, 6, 6),
+    new THREE.MeshBasicMaterial({ color: 0xfde047 })
   );
-  b.position.set(playerX, 1.2, 2);
-  b.userData = { speed: 0.6 };
+  b.position.set(playerX, 1.3, 3);
+  b.userData.speed = 0.7;
   scene.add(b);
   bullets.push(b);
 }
 
-// Controls
+// Input
 window.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') touchLeft = true;
-  if (e.key === 'ArrowRight' || e.key === 'd') touchRight = true;
-  if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); touchShoot = true; }
+  if (e.key === 'ArrowLeft' || e.key === 'a') tLeft = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') tRight = true;
+  if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); tShoot = true; }
 });
 window.addEventListener('keyup', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') touchLeft = false;
-  if (e.key === 'ArrowRight' || e.key === 'd') touchRight = false;
-  if (e.key === ' ' || e.key === 'ArrowUp') touchShoot = false;
+  if (e.key === 'ArrowLeft' || e.key === 'a') tLeft = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') tRight = false;
+  if (e.key === ' ' || e.key === 'ArrowUp') tShoot = false;
 });
 
 renderer.domElement.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (gameOver) { restart(); return; }
+  if (gameOver) return restart();
   const t = e.touches[0];
-  if (t.clientY > window.innerHeight * 0.6) touchShoot = true;
-  else if (t.clientX < window.innerWidth / 2) touchLeft = true;
-  else touchRight = true;
+  if (t.clientY > innerHeight * 0.58) tShoot = true;
+  else if (t.clientX < innerWidth / 2) tLeft = true;
+  else tRight = true;
 }, { passive: false });
-
-renderer.domElement.addEventListener('touchend', () => {
-  touchLeft = false;
-  touchRight = false;
-  touchShoot = false;
-});
+renderer.domElement.addEventListener('touchend', () => { tLeft = tRight = tShoot = false; });
 
 function restart() {
   gameOver = false;
   fuel = 100; score = 0; distance = 0; playerX = 0;
+  latched.forEach(l => scene.remove(l.mesh));
   latched = [];
   zombies.forEach(z => scene.remove(z));
   obstacles.forEach(o => scene.remove(o));
   bullets.forEach(b => scene.remove(b));
-  zombies = []; obstacles = []; bullets = [];
+  zombies.length = obstacles.length = bullets.length = 0;
   document.getElementById('gameover').style.display = 'none';
+}
+
+function endGame() {
+  if (gameOver) return;
+  gameOver = true;
+  document.getElementById('finalscore').textContent =
+    `Score: ${Math.floor(score)}  |  ${Math.floor(distance)} miles`;
+  document.getElementById('gameover').style.display = 'flex';
 }
 
 function updateUI() {
@@ -169,93 +182,116 @@ function animate() {
     return;
   }
 
-  // Move world toward camera (endless road feel)
-  road.position.z += speed * 2;
-  if (road.position.z > 0) road.position.z = -100;
+  // Scroll road elements
+  dashes.forEach(d => {
+    d.position.z += speed * 3;
+    if (d.position.z > 10) d.position.z -= 300;
+  });
 
-  distance += speed * 0.5;
-  score += 0.05;
-  fuel -= 0.012;
+  distance += speed * 0.6;
+  score += 0.06;
+  fuel -= 0.015;
   if (fuel <= 0) endGame();
 
-  // Steering
-  if (touchLeft) playerX -= 0.08;
-  if (touchRight) playerX += 0.08;
-  playerX = Math.max(-3.5, Math.min(3.5, playerX));
-  carGroup.position.x = playerX;
+  // Steer
+  if (tLeft) playerX -= 0.09;
+  if (tRight) playerX += 0.09;
+  playerX = THREE.MathUtils.clamp(playerX, -4, 4);
+  car.position.x = playerX;
 
-  if (touchShoot) shoot();
+  if (tShoot) shoot();
 
   // Bullets
-  bullets.forEach((b, i) => {
+  for (let i = bullets.length - 1; i >= 0; i--) {
+    const b = bullets[i];
     b.position.z -= b.userData.speed;
-    if (b.position.z < -60) {
+    if (b.position.z < -70) {
       scene.remove(b);
       bullets.splice(i, 1);
     }
-  });
+  }
 
-  // Zombies
-  zombies.forEach((z, i) => {
-    z.position.z += z.userData.speed * 3;
-    // Latch
-    if (Math.abs(z.position.x - playerX) < 1.2 && z.position.z > -2 && z.position.z < 3 && latched.length < 3) {
-      latched.push({ side: z.position.x < playerX ? -1 : 1 });
+  // Zombies move toward road and try to latch
+  for (let i = zombies.length - 1; i >= 0; i--) {
+    const z = zombies[i];
+    z.position.z += z.userData.speed * 4;
+
+    // Latch when close to car sides
+    if (Math.abs(z.position.z) < 2.5 && Math.abs(z.position.x - playerX) < 2.2 && latched.length < 4) {
+      const side = z.position.x < playerX ? -1 : 1;
+      const latchMesh = z.clone();
+      latchMesh.position.set(playerX + side * 1.6, 0.9, 0);
+      scene.add(latchMesh);
+      latched.push({ mesh: latchMesh, side });
       scene.remove(z);
       zombies.splice(i, 1);
-      return;
+      continue;
     }
-    // Bullet hit
-    bullets.forEach((b, bi) => {
-      if (b.position.distanceTo(z.position) < 1) {
+
+    // Hit by bullet
+    for (let bi = bullets.length - 1; bi >= 0; bi--) {
+      if (bullets[bi].position.distanceTo(z.position) < 1.1) {
         scene.remove(z);
-        scene.remove(b);
+        scene.remove(bullets[bi]);
         zombies.splice(i, 1);
         bullets.splice(bi, 1);
-        score += 15;
+        score += 18;
+        break;
       }
-    });
-    if (z.position.z > 10) {
+    }
+
+    if (z.position.z > 12) {
       scene.remove(z);
       zombies.splice(i, 1);
     }
+  }
+
+  // Update latched positions
+  latched.forEach(l => {
+    l.mesh.position.x = playerX + l.side * 1.6;
+    l.mesh.position.z = 0;
   });
 
-  // Obstacles
-  obstacles.forEach((o, i) => {
-    o.position.z += speed * 2;
-    if (Math.abs(o.position.x - playerX) < 1.4 && o.position.z > -1 && o.position.z < 2) {
+  // Obstacles - smash latched or crash
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.position.z += speed * 3;
+
+    if (Math.abs(o.position.z) < 2 && Math.abs(o.position.x - playerX) < 1.6) {
       if (latched.length > 0) {
-        latched.shift();
-        score += 30;
+        const removed = latched.shift();
+        scene.remove(removed.mesh);
+        score += 35;
         scene.remove(o);
         obstacles.splice(i, 1);
       } else {
         endGame();
       }
     }
-    if (o.position.z > 8) {
+
+    if (o.position.z > 10) {
       scene.remove(o);
       obstacles.splice(i, 1);
     }
-  });
+  }
 
-  if (latched.length >= 3) endGame();
+  // Shoot off latched
+  if (latched.length && bullets.length && Math.random() < 0.08) {
+    const removed = latched.shift();
+    scene.remove(removed.mesh);
+    score += 20;
+  }
+
+  if (latched.length >= 4) endGame();
 
   updateUI();
   renderer.render(scene, camera);
 }
 
-function endGame() {
-  gameOver = true;
-  document.getElementById('finalscore').textContent = `Score: ${Math.floor(score)}  |  ${Math.floor(distance)} miles`;
-  document.getElementById('gameover').style.display = 'flex';
-}
-
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(innerWidth, innerHeight);
 });
 
 animate();
