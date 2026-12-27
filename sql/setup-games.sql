@@ -1,5 +1,4 @@
--- Run this in your Railway Postgres database
-
+-- Updated with better thematic images
 CREATE TABLE IF NOT EXISTS games (
   id TEXT PRIMARY KEY,
   title TEXT NOT NULL,
@@ -11,11 +10,8 @@ CREATE TABLE IF NOT EXISTS games (
   sort_order INT DEFAULT 0
 );
 
--- Clear old data (optional)
--- TRUNCATE games;
-
 INSERT INTO games (id, title, description, status, image_url, playable, play_path, sort_order) VALUES
-('zombie-highway', 'Zombie Highway Survival', 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.', 'Play Now', 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&q=80', true, '/play/zombie-highway', 1),
+('zombie-highway', 'Zombie Highway Survival', 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.', 'Play Now', 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=800&q=80', true, '/play/zombie-highway', 1),
 ('galaxy-explorer', 'Galaxy Planet Explorer', 'Explore planets, collect resources, and unlock new galaxies.', 'Coming Soon', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=800&q=80', false, null, 2),
 ('dino-island', 'Dinosaur Island Survival', 'Survive, hunt, build shelters, and escape dangerous dinosaurs.', 'Coming Soon', 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800&q=80', false, null, 3),
 ('deep-sea', 'Deep Sea Treasure Hunter', 'Dive into underwater cities, discover treasure, and avoid sharks.', 'Coming Soon', 'https://images.unsplash.com/photo-1682687220742-aba13b6e50ba?w=800&q=80', false, null, 4),
