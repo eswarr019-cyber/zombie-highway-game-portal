@@ -5,18 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Zombie Highway Survival</title>
   <style>
-    * { margin: 0; padding: 0; }
-    body { background: #000; overflow: hidden; touch-action: none; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
     canvas { display: block; }
     #ui {
       position: absolute;
       top: 12px;
       left: 12px;
       color: #fff;
-      font-family: system-ui, sans-serif;
       font-size: 15px;
       text-shadow: 0 1px 3px #000;
       pointer-events: none;
+      z-index: 10;
     }
     #gameover {
       position: absolute;
@@ -27,8 +27,49 @@
       align-items: center;
       justify-content: center;
       color: #fff;
-      font-family: system-ui, sans-serif;
       text-align: center;
+      z-index: 20;
+    }
+    #controls {
+      position: absolute;
+      bottom: 20px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      z-index: 15;
+      pointer-events: none;
+    }
+    #controls button {
+      pointer-events: auto;
+      width: 80px;
+      height: 80px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(255,255,255,0.15);
+      color: #fff;
+      font-size: 28px;
+      backdrop-filter: blur(4px);
+      touch-action: manipulation;
+    }
+    #controls button:active {
+      background: rgba(255,255,255,0.35);
+    }
+    #shootBtn {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90px;
+      height: 90px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(220,38,38,0.7);
+      color: #fff;
+      font-size: 16px;
+      font-weight: bold;
+      z-index: 15;
     }
   </style>
 </head>
@@ -39,11 +80,19 @@
     <div>Miles: <span id="miles">0</span></div>
     <div>Latched: <span id="latched">0</span></div>
   </div>
+
+  <div id="controls">
+    <button id="leftBtn">←</button>
+    <button id="rightBtn">→</button>
+  </div>
+  <button id="shootBtn">SHOOT</button>
+
   <div id="gameover">
     <h1 style="font-size:36px;margin-bottom:12px">GAME OVER</h1>
     <p id="finalscore" style="font-size:18px;margin-bottom:20px"></p>
     <p>Tap to restart</p>
   </div>
+
   <script type="importmap">
   {
     "imports": {
