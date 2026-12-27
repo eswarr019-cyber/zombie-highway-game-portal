@@ -9,7 +9,7 @@ const games = [
     title: 'Zombie Highway Survival',
     description: 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.',
     status: 'Play Now',
-    image: 'https://images.unsplash.com/photo-1533106497176-45ae19e68ba2?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=800&q=80',
     playable: true,
   },
   {
@@ -33,7 +33,7 @@ const games = [
     title: 'Deep Sea Treasure Hunter',
     description: 'Dive into underwater cities, discover treasure, and avoid sharks.',
     status: 'Coming Soon',
-    image: 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1682687220742-aba13b6e50ba?w=800&q=80',
     playable: false,
   },
   {
@@ -65,9 +65,7 @@ export default function Dashboard() {
   };
 
   const handlePlay = (playable: boolean) => {
-    if (playable) {
-      router.push('/play/zombie-highway');
-    }
+    if (playable) router.push('/play/zombie-highway');
   };
 
   if (!user) return <div className="min-h-screen flex items-center justify-center text-lg">Loading...</div>;
@@ -80,10 +78,10 @@ export default function Dashboard() {
             DEADLANE
           </h1>
           <div className="flex items-center gap-2 sm:gap-4">
-            <span className="text-slate-400 text-xs sm:text-sm hidden xs:inline">{user.email}</span>
+            <span className="text-slate-400 text-xs sm:text-sm hidden sm:inline">{user.email}</span>
             <button
               onClick={logout}
-              className="px-3 py-2 text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 active:bg-slate-600 rounded-lg transition"
+              className="px-3 py-2 text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 rounded-lg transition"
             >
               Logout
             </button>
@@ -124,7 +122,7 @@ export default function Dashboard() {
                     onClick={() => handlePlay(game.playable)}
                     className={`px-5 py-2.5 rounded-lg text-sm font-medium transition min-w-[80px] ${
                       game.playable
-                        ? 'bg-red-600 hover:bg-red-500 active:bg-red-700 text-white'
+                        ? 'bg-red-600 hover:bg-red-500 text-white'
                         : 'bg-slate-700 text-slate-500 cursor-not-allowed'
                     }`}
                     disabled={!game.playable}
