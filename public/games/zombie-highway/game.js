@@ -1,352 +1,261 @@
-// Polished lightweight Zombie Highway - better visuals, still mobile-friendly
-const canvas = document.getElementById('gameCanvas');
-const ctx = canvas.getContext('2d');
+import * as THREE from 'three';
 
-function resize() {
-  canvas.width = window.innerWidth;
-  canvas.height = window.innerHeight;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a12);
+scene.fog = new THREE.Fog(0x0a0a12, 20, 80);
+
+const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 4.2, 8);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+// Lights
+scene.add(new THREE.AmbientLight(0x404060, 0.6));
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+dirLight.position.set(5, 10, 5);
+scene.add(dirLight);
+const headLight = new THREE.PointLight(0xfff0aa, 2, 30);
+headLight.position.set(0, 1.5, 4);
+scene.add(headLight);
+
+// Road
+const roadGeo = new THREE.PlaneGeometry(12, 200);
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x2a2a32, roughness: 0.9 });
+const road = new THREE.Mesh(roadGeo, roadMat);
+road.rotation.x = -Math.PI / 2;
+road.position.z = -50;
+scene.add(road);
+
+// Lane lines
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+for (let i = 0; i < 40; i++) {
+  const line = new THREE.Mesh(new THREE.PlaneGeometry(0.15, 3), lineMat);
+  line.rotation.x = -Math.PI / 2;
+  line.position.set(0, 0.02, -i * 5);
+  scene.add(line);
 }
-resize();
-window.addEventListener('resize', resize);
 
-let player = { x: 0, speed: 4.8 };
-let cameraY = 0;
+// Car
+const carGroup = new THREE.Group();
+const body = new THREE.Mesh(
+  new THREE.BoxGeometry(1.8, 0.6, 3.2),
+  new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.4, roughness: 0.3 })
+);
+body.position.y = 0.5;
+carGroup.add(body);
+
+const cabin = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5, 0.5, 1.4),
+  new THREE.MeshStandardMaterial({ color: 0x111827 })
+);
+cabin.position.set(0, 1.0, -0.2);
+carGroup.add(cabin);
+
+// Wheels
+const wheelGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.25, 12);
+const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111 });
+[[-0.9, 0.35, 1.1], [0.9, 0.35, 1.1], [-0.9, 0.35, -1.1], [0.9, 0.35, -1.1]].forEach(([x, y, z]) => {
+  const w = new THREE.Mesh(wheelGeo, wheelMat);
+  w.rotation.z = Math.PI / 2;
+  w.position.set(x, y, z);
+  carGroup.add(w);
+});
+
+scene.add(carGroup);
+
+// Game state
+let playerX = 0;
+let speed = 0.18;
 let distance = 0;
 let score = 0;
 let fuel = 100;
 let gameOver = false;
-
-let zombies = [];
 let latched = [];
+let zombies = [];
 let obstacles = [];
 let bullets = [];
-let particles = [];
 
-let keys = {};
-let touchLeft = false;
-let touchRight = false;
-let touchShoot = false;
-let lastShot = 0;
+const zombieMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
+const obstacleMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
 
 function spawnZombie() {
   const side = Math.random() < 0.5 ? -1 : 1;
-  zombies.push({
-    x: side * (160 + Math.random() * 90),
-    y: cameraY - 480 - Math.random() * 250,
-    speed: 1.6 + Math.random() * 1.2,
-    hp: 1
-  });
+  const z = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.6, 0.5), zombieMat);
+  z.position.set(side * (4 + Math.random() * 2), 0.8, -40 - Math.random() * 20);
+  z.userData = { speed: 0.08 + Math.random() * 0.06, hp: 1 };
+  scene.add(z);
+  zombies.push(z);
 }
 
 function spawnObstacle() {
-  obstacles.push({
-    x: (Math.random() - 0.5) * 150,
-    y: cameraY - 650 - Math.random() * 350,
-    type: Math.random() < 0.4 ? 'wreck' : 'debris'
-  });
+  const o = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.8, 1.2), obstacleMat);
+  o.position.set((Math.random() - 0.5) * 6, 0.4, -50 - Math.random() * 30);
+  scene.add(o);
+  obstacles.push(o);
 }
 
-setInterval(() => { if (!gameOver) spawnZombie(); }, 550);
-setInterval(() => { if (!gameOver) spawnObstacle(); }, 1600);
+setInterval(() => { if (!gameOver) spawnZombie(); }, 800);
+setInterval(() => { if (!gameOver) spawnObstacle(); }, 2200);
+
+let touchLeft = false, touchRight = false, touchShoot = false;
+let lastShot = 0;
 
 function shoot() {
   const now = Date.now();
-  if (now - lastShot < 130) return;
+  if (now - lastShot < 150) return;
   lastShot = now;
-  bullets.push({ x: player.x, y: cameraY - 35, speed: 18 });
+  const b = new THREE.Mesh(
+    new THREE.SphereGeometry(0.08, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+  );
+  b.position.set(playerX, 1.2, 2);
+  b.userData = { speed: 0.6 };
+  scene.add(b);
+  bullets.push(b);
 }
 
-function addParticles(x, y, color, count = 6) {
-  for (let i = 0; i < count; i++) {
-    particles.push({
-      x, y,
-      vx: (Math.random() - 0.5) * 4,
-      vy: (Math.random() - 0.5) * 4 - 1,
-      life: 20 + Math.random() * 15,
-      color
-    });
-  }
-}
-
-function worldToScreen(wx, wy) {
-  return {
-    x: canvas.width / 2 + wx,
-    y: canvas.height * 0.66 + (wy - cameraY)
-  };
-}
-
-function drawRoad() {
-  const horizon = canvas.height * 0.36;
-  const bottom = canvas.height;
-
-  // Sky
-  const sky = ctx.createLinearGradient(0, 0, 0, horizon);
-  sky.addColorStop(0, '#020617');
-  sky.addColorStop(1, '#1e293b');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, canvas.width, horizon);
-
-  // Road surface
-  const road = ctx.createLinearGradient(0, horizon, 0, bottom);
-  road.addColorStop(0, '#475569');
-  road.addColorStop(1, '#1e293b');
-  ctx.fillStyle = road;
-  ctx.beginPath();
-  ctx.moveTo(canvas.width * 0.36, horizon);
-  ctx.lineTo(canvas.width * 0.64, horizon);
-  ctx.lineTo(canvas.width * 0.86, bottom);
-  ctx.lineTo(canvas.width * 0.14, bottom);
-  ctx.closePath();
-  ctx.fill();
-
-  // Center dashes
-  ctx.strokeStyle = '#fbbf24';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([16, 24]);
-  ctx.beginPath();
-  ctx.moveTo(canvas.width / 2, horizon);
-  ctx.lineTo(canvas.width / 2, bottom);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Road edges
-  ctx.strokeStyle = '#94a3b8';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(canvas.width * 0.36, horizon);
-  ctx.lineTo(canvas.width * 0.14, bottom);
-  ctx.moveTo(canvas.width * 0.64, horizon);
-  ctx.lineTo(canvas.width * 0.86, bottom);
-  ctx.stroke();
-}
-
-function drawCar() {
-  const p = worldToScreen(player.x, cameraY);
-  // Shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  ctx.beginPath();
-  ctx.ellipse(p.x, p.y + 18, 22, 8, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Body
-  ctx.fillStyle = '#ef4444';
-  ctx.beginPath();
-  ctx.moveTo(p.x - 18, p.y - 28);
-  ctx.lineTo(p.x + 18, p.y - 28);
-  ctx.lineTo(p.x + 16, p.y + 16);
-  ctx.lineTo(p.x - 16, p.y + 16);
-  ctx.closePath();
-  ctx.fill();
-
-  // Cabin
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(p.x - 12, p.y - 22, 24, 16);
-
-  // Windows highlight
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(p.x - 10, p.y - 20, 20, 6);
-
-  // Rear lights
-  ctx.fillStyle = '#f87171';
-  ctx.fillRect(p.x - 14, p.y + 10, 6, 4);
-  ctx.fillRect(p.x + 8, p.y + 10, 6, 4);
-
-  // Wheels
-  ctx.fillStyle = '#111827';
-  ctx.fillRect(p.x - 22, p.y - 12, 6, 12);
-  ctx.fillRect(p.x + 16, p.y - 12, 6, 12);
-  ctx.fillRect(p.x - 22, p.y + 4, 6, 12);
-  ctx.fillRect(p.x + 16, p.y + 4, 6, 12);
-}
-
-function drawZombie(z, isLatched = false, side = 0) {
-  let p;
-  if (isLatched) {
-    p = worldToScreen(player.x + side * 36, cameraY);
-  } else {
-    p = worldToScreen(z.x, z.y);
-  }
-  if (p.y < -40 || p.y > canvas.height + 40) return;
-
-  ctx.fillStyle = '#22c55e';
-  // Body
-  ctx.fillRect(p.x - 10, p.y - 16, 20, 28);
-  // Head
-  ctx.fillStyle = '#16a34a';
-  ctx.beginPath();
-  ctx.arc(p.x, p.y - 20, 8, 0, Math.PI * 2);
-  ctx.fill();
-  // Eyes
-  ctx.fillStyle = '#000';
-  ctx.fillRect(p.x - 5, p.y - 23, 3, 3);
-  ctx.fillRect(p.x + 2, p.y - 23, 3, 3);
-  // Arms
-  ctx.fillStyle = '#15803d';
-  ctx.fillRect(p.x - 16, p.y - 8, 6, 14);
-  ctx.fillRect(p.x + 10, p.y - 8, 6, 14);
-}
-
-function update() {
-  if (gameOver) return;
-
-  cameraY -= player.speed;
-  distance += player.speed * 0.07;
-  score += 0.04;
-  fuel -= 0.018;
-  if (fuel <= 0) gameOver = true;
-
-  if (keys['ArrowLeft'] || keys['a'] || touchLeft) player.x -= 3.6;
-  if (keys['ArrowRight'] || keys['d'] || touchRight) player.x += 3.6;
-  player.x = Math.max(-120, Math.min(120, player.x));
-
-  if (keys[' '] || keys['ArrowUp'] || touchShoot) shoot();
-
-  bullets.forEach(b => b.y -= b.speed);
-  bullets = bullets.filter(b => b.y > cameraY - 650);
-
-  // Particles
-  particles.forEach(p => {
-    p.x += p.vx;
-    p.y += p.vy;
-    p.life--;
-  });
-  particles = particles.filter(p => p.life > 0);
-
-  // Zombies approach and latch
-  zombies.forEach(z => {
-    z.y += z.speed;
-    if (Math.abs(z.x - player.x) < 55 && Math.abs(z.y - cameraY) < 45 && latched.length < 3) {
-      latched.push({ side: z.x < player.x ? -1 : 1 });
-      z.hp = 0;
-      addParticles(z.x, z.y, '#22c55e', 8);
-    }
-    bullets.forEach((b, i) => {
-      if (Math.abs(b.x - z.x) < 28 && Math.abs(b.y - z.y) < 32) {
-        z.hp = 0;
-        score += 12;
-        addParticles(z.x, z.y, '#fbbf24', 10);
-        bullets.splice(i, 1);
-      }
-    });
-  });
-  zombies = zombies.filter(z => z.hp > 0 && z.y < cameraY + 120);
-
-  // Obstacles - smash latched or die
-  obstacles.forEach(obs => {
-    if (Math.abs(obs.x - player.x) < 40 && Math.abs(obs.y - cameraY) < 35) {
-      if (latched.length > 0) {
-        latched.shift();
-        score += 25;
-        addParticles(obs.x, obs.y, '#f97316', 12);
-        obs.y = 99999;
-      } else {
-        gameOver = true;
-      }
-    }
-  });
-  obstacles = obstacles.filter(o => o.y < cameraY + 80);
-
-  // Shooting latched
-  if (latched.length && bullets.length && Math.random() < 0.12) {
-    latched.shift();
-    score += 15;
-    addParticles(player.x, cameraY, '#ef4444', 6);
-  }
-
-  if (latched.length >= 3) gameOver = true;
-}
-
-function draw() {
-  drawRoad();
-
-  // Obstacles
-  obstacles.forEach(obs => {
-    const p = worldToScreen(obs.x, obs.y);
-    if (p.y > 0 && p.y < canvas.height) {
-      if (obs.type === 'wreck') {
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(p.x - 22, p.y - 12, 44, 24);
-        ctx.fillStyle = '#334155';
-        ctx.fillRect(p.x - 16, p.y - 8, 32, 10);
-      } else {
-        ctx.fillStyle = '#78716c';
-        ctx.fillRect(p.x - 18, p.y - 10, 36, 20);
-      }
-    }
-  });
-
-  zombies.forEach(z => drawZombie(z));
-  drawCar();
-  latched.forEach(z => drawZombie(null, true, z.side));
-
-  // Bullets
-  ctx.fillStyle = '#fde047';
-  bullets.forEach(b => {
-    const p = worldToScreen(b.x, b.y);
-    ctx.fillRect(p.x - 2, p.y, 4, 12);
-  });
-
-  // Particles
-  particles.forEach(p => {
-    const sp = worldToScreen(p.x, p.y);
-    ctx.fillStyle = p.color;
-    ctx.globalAlpha = p.life / 30;
-    ctx.fillRect(sp.x, sp.y, 4, 4);
-    ctx.globalAlpha = 1;
-  });
-
-  // UI
-  ctx.fillStyle = '#fff';
-  ctx.font = '15px system-ui, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`Fuel: ${Math.floor(fuel)}`, 16, 28);
-  ctx.fillText(`Score: ${Math.floor(score)}`, 16, 48);
-  ctx.fillText(`Miles: ${Math.floor(distance)}`, 16, 68);
-  ctx.fillText(`Latched: ${latched.length}`, 16, 88);
-
-  if (gameOver) {
-    ctx.fillStyle = 'rgba(0,0,0,0.78)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#fff';
-    ctx.font = 'bold 34px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 10);
-    ctx.font = '18px system-ui';
-    ctx.fillText(`Score: ${Math.floor(score)}  |  ${Math.floor(distance)} miles`, canvas.width / 2, canvas.height / 2 + 28);
-    ctx.fillText('Tap to restart', canvas.width / 2, canvas.height / 2 + 60);
-  }
-}
-
-function loop() {
-  update();
-  draw();
-  requestAnimationFrame(loop);
-}
-
+// Controls
 window.addEventListener('keydown', e => {
-  keys[e.key] = true;
-  if (e.key === ' ') e.preventDefault();
+  if (e.key === 'ArrowLeft' || e.key === 'a') touchLeft = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') touchRight = true;
+  if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); touchShoot = true; }
 });
-window.addEventListener('keyup', e => keys[e.key] = false);
+window.addEventListener('keyup', e => {
+  if (e.key === 'ArrowLeft' || e.key === 'a') touchLeft = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') touchRight = false;
+  if (e.key === ' ' || e.key === 'ArrowUp') touchShoot = false;
+});
 
-canvas.addEventListener('touchstart', e => {
+renderer.domElement.addEventListener('touchstart', e => {
   e.preventDefault();
-  if (gameOver) {
-    fuel = 100; score = 0; distance = 0;
-    zombies = []; latched = []; obstacles = []; bullets = []; particles = [];
-    player.x = 0; cameraY = 0; gameOver = false;
-    return;
-  }
+  if (gameOver) { restart(); return; }
   const t = e.touches[0];
-  if (t.clientY > canvas.height * 0.6) touchShoot = true;
-  else if (t.clientX < canvas.width / 2) touchLeft = true;
+  if (t.clientY > window.innerHeight * 0.6) touchShoot = true;
+  else if (t.clientX < window.innerWidth / 2) touchLeft = true;
   else touchRight = true;
 }, { passive: false });
 
-canvas.addEventListener('touchend', () => {
+renderer.domElement.addEventListener('touchend', () => {
   touchLeft = false;
   touchRight = false;
   touchShoot = false;
 });
 
-loop();
+function restart() {
+  gameOver = false;
+  fuel = 100; score = 0; distance = 0; playerX = 0;
+  latched = [];
+  zombies.forEach(z => scene.remove(z));
+  obstacles.forEach(o => scene.remove(o));
+  bullets.forEach(b => scene.remove(b));
+  zombies = []; obstacles = []; bullets = [];
+  document.getElementById('gameover').style.display = 'none';
+}
+
+function updateUI() {
+  document.getElementById('fuel').textContent = Math.floor(fuel);
+  document.getElementById('score').textContent = Math.floor(score);
+  document.getElementById('miles').textContent = Math.floor(distance);
+  document.getElementById('latched').textContent = latched.length;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (gameOver) {
+    renderer.render(scene, camera);
+    return;
+  }
+
+  // Move world toward camera (endless road feel)
+  road.position.z += speed * 2;
+  if (road.position.z > 0) road.position.z = -100;
+
+  distance += speed * 0.5;
+  score += 0.05;
+  fuel -= 0.012;
+  if (fuel <= 0) endGame();
+
+  // Steering
+  if (touchLeft) playerX -= 0.08;
+  if (touchRight) playerX += 0.08;
+  playerX = Math.max(-3.5, Math.min(3.5, playerX));
+  carGroup.position.x = playerX;
+
+  if (touchShoot) shoot();
+
+  // Bullets
+  bullets.forEach((b, i) => {
+    b.position.z -= b.userData.speed;
+    if (b.position.z < -60) {
+      scene.remove(b);
+      bullets.splice(i, 1);
+    }
+  });
+
+  // Zombies
+  zombies.forEach((z, i) => {
+    z.position.z += z.userData.speed * 3;
+    // Latch
+    if (Math.abs(z.position.x - playerX) < 1.2 && z.position.z > -2 && z.position.z < 3 && latched.length < 3) {
+      latched.push({ side: z.position.x < playerX ? -1 : 1 });
+      scene.remove(z);
+      zombies.splice(i, 1);
+      return;
+    }
+    // Bullet hit
+    bullets.forEach((b, bi) => {
+      if (b.position.distanceTo(z.position) < 1) {
+        scene.remove(z);
+        scene.remove(b);
+        zombies.splice(i, 1);
+        bullets.splice(bi, 1);
+        score += 15;
+      }
+    });
+    if (z.position.z > 10) {
+      scene.remove(z);
+      zombies.splice(i, 1);
+    }
+  });
+
+  // Obstacles
+  obstacles.forEach((o, i) => {
+    o.position.z += speed * 2;
+    if (Math.abs(o.position.x - playerX) < 1.4 && o.position.z > -1 && o.position.z < 2) {
+      if (latched.length > 0) {
+        latched.shift();
+        score += 30;
+        scene.remove(o);
+        obstacles.splice(i, 1);
+      } else {
+        endGame();
+      }
+    }
+    if (o.position.z > 8) {
+      scene.remove(o);
+      obstacles.splice(i, 1);
+    }
+  });
+
+  if (latched.length >= 3) endGame();
+
+  updateUI();
+  renderer.render(scene, camera);
+}
+
+function endGame() {
+  gameOver = true;
+  document.getElementById('finalscore').textContent = `Score: ${Math.floor(score)}  |  ${Math.floor(distance)} miles`;
+  document.getElementById('gameover').style.display = 'flex';
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+animate();
