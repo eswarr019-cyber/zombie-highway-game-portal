@@ -10,17 +10,22 @@ public class GameManager : MonoBehaviour
     public Text fuelText;
     public Text scoreText;
     public Text waveText;
+    public Text healthText;
+    public GameObject gameOverPanel;
+    public Text gameOverText;
 
     [Header("Spawning")]
     public GameObject zombiePrefab;
+    public GameObject fuelPrefab;
     public Transform[] spawnPoints;
     public float spawnInterval = 3f;
     public int maxZombies = 30;
 
-    private float fuel = 100f;
-    private int score;
+    public float fuel = 100f;
+    public int score;
     private int zombiesKilled;
     private int currentWave = 1;
+    private bool isGameOver;
 
     void Awake()
     {
@@ -32,13 +37,25 @@ public class GameManager : MonoBehaviour
     {
         UpdateUI();
         StartCoroutine(SpawnLoop());
+        if (gameOverPanel) gameOverPanel.SetActive(false);
     }
 
     void Update()
     {
-        // Drain fuel slowly while driving (optional)
-        // fuel -= Time.deltaTime * 0.5f;
-        // if (fuel <= 0) GameOver();
+        if (isGameOver) return;
+
+        // Drain fuel while moving
+        var car = FindObjectOfType<CarController>();
+        if (car != null && car.GetComponent<Rigidbody>().velocity.magnitude > 2f)
+        {
+            fuel -= Time.deltaTime * 1.2f;
+            if (fuel <= 0)
+            {
+                fuel = 0;
+                GameOver("Out of fuel!");
+            }
+        }
+
         UpdateUI();
     }
 
@@ -50,22 +67,38 @@ public class GameManager : MonoBehaviour
     public void OnZombieKilled()
     {
         zombiesKilled++;
-        score += 10;
-        if (zombiesKilled % 10 == 0)
+        score += 10 * currentWave;
+        if (zombiesKilled % 15 == 0)
         {
             currentWave++;
-            spawnInterval = Mathf.Max(0.8f, spawnInterval - 0.2f);
+            spawnInterval = Mathf.Max(0.6f, spawnInterval - 0.25f);
         }
+    }
+
+    public void GameOver(string reason)
+    {
+        if (isGameOver) return;
+        isGameOver = true;
+        Time.timeScale = 0;
+        if (gameOverPanel) gameOverPanel.SetActive(true);
+        if (gameOverText) gameOverText.text = reason + "\nScore: " + score;
+        Debug.Log(reason);
     }
 
     IEnumerator SpawnLoop()
     {
-        while (true)
+        while (!isGameOver)
         {
-            if (GameObject.FindGameObjectsWithTag("Zombie").Length < maxZombies && spawnPoints.Length > 0)
+            if (spawnPoints.Length > 0)
             {
                 Transform point = spawnPoints[Random.Range(0, spawnPoints.Length)];
-                Instantiate(zombiePrefab, point.position, Quaternion.identity);
+
+                if (GameObject.FindGameObjectsWithTag("Zombie").Length < maxZombies)
+                    Instantiate(zombiePrefab, point.position, Quaternion.identity);
+
+                // Occasional fuel drop
+                if (Random.value < 0.3f && fuelPrefab != null)
+                    Instantiate(fuelPrefab, point.position + Vector3.right * Random.Range(-5f, 5f), Quaternion.identity);
             }
             yield return new WaitForSeconds(spawnInterval);
         }
@@ -76,12 +109,9 @@ public class GameManager : MonoBehaviour
         if (fuelText) fuelText.text = $"Fuel: {Mathf.RoundToInt(fuel)}";
         if (scoreText) scoreText.text = $"Score: {score}";
         if (waveText) waveText.text = $"Wave: {currentWave}";
-    }
 
-    void GameOver()
-    {
-        Debug.Log("Out of fuel! Game Over");
-        // Load game over scene or show panel
-        Time.timeScale = 0;
+        var health = FindObjectOfType<CarHealth>();
+        if (healthText && health)
+            healthText.text = $"HP: {Mathf.RoundToInt(health.currentHealth)}";
     }
 }

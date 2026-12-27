@@ -2,8 +2,8 @@ import './globals.css';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Game Portal',
-  description: 'Play high-quality 3D games',
+  title: 'Deadlane',
+  description: 'Drive. Shoot. Survive the zombie highways.',
 };
 
 export default function RootLayout({

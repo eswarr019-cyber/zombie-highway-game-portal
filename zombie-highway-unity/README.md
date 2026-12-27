@@ -1,40 +1,32 @@
-# Zombie Highway Survival — Unity Starter
+# Zombie Highway Survival — Unity Prototype (Deadlane)
 
-Single-player driving + shooting survival prototype.
+More complete single-player driving + shooting survival game.
+
+## Features in this version
+- Car driving + shooting
+- Zombie AI that chases and damages the car
+- Fuel system (drains while driving, pickups restore)
+- Car health system
+- Wave progression
+- Upgrade system (speed, damage, armor) using score
+- Game Over (out of fuel or car destroyed)
 
 ## Setup in Unity 6 (URP)
+1. Create a new 3D (URP) project.
+2. Copy the entire `Scripts` folder into `Assets/`.
+3. Build a long highway scene.
+4. Add car with Rigidbody + `CarController` + `CarHealth`, tag **Player**.
+5. Create bullet and zombie prefabs (zombie needs NavMeshAgent + `ZombieAI`, tag **Zombie**).
+6. Bake NavMesh.
+7. Add GameManager to an empty object and assign UI texts + prefabs + spawn points.
+8. Optional: Add `UpgradeSystem` and wire buttons for upgrades.
 
-1. Create a new **3D (URP)** project.
-2. Copy the `Scripts` folder into `Assets/`.
-3. Create an empty scene and save it as `MainGame`.
+## Controls
+- WASD / Arrows — drive
+- Left mouse — shoot
 
-### Scene setup
-- Create a long road (cube scaled or ProBuilder / simple mesh).
-- Add a car GameObject:
-  - Add Rigidbody (mass ~1200, drag 0.5)
-  - Add `CarController` script
-  - Tag it as **Player**
-  - Create an empty child called `FirePoint` and assign it
-- Create a simple bullet prefab (small sphere + Rigidbody + `Bullet` script)
-- Create zombie prefab:
-  - Capsule or model
-  - Add NavMeshAgent
-  - Add `ZombieAI` script
-  - Tag as **Zombie**
-- Bake a NavMesh on the road and surrounding area.
-- Place several empty GameObjects as spawn points and assign them in GameManager.
-- Add a Canvas with Text elements for Fuel / Score / Wave and assign them in GameManager.
-
-### Controls
-- W/S or Up/Down — accelerate / reverse
-- A/D or Left/Right — steer
-- Left mouse / Ctrl — shoot
-
-### Next improvements
-- Proper health system for the car
-- Upgrade system (weapon damage, speed, armor)
-- Better zombie variety and animations
-- Fuel consumption while driving
-- WebGL export + embed in the portal
-
-This is a solid starting prototype. Drop the scripts into Unity and build the scene around them.
+## Next steps
+- Add upgrade UI buttons that call UpgradeSystem methods
+- Better zombie models and animations
+- Sound and particle effects
+- WebGL build and embed in the Deadlane portal

@@ -4,9 +4,9 @@ using UnityEngine.AI;
 public class ZombieAI : MonoBehaviour
 {
     public float health = 100f;
-    public float attackRange = 2.5f;
-    public float attackDamage = 10f;
-    public float attackCooldown = 1.5f;
+    public float attackRange = 2.8f;
+    public float attackDamage = 12f;
+    public float attackCooldown = 1.4f;
 
     private Transform player;
     private NavMeshAgent agent;
@@ -30,7 +30,10 @@ public class ZombieAI : MonoBehaviour
         if (distance > attackRange)
         {
             if (agent != null)
+            {
+                agent.isStopped = false;
                 agent.SetDestination(player.position);
+            }
         }
         else
         {
@@ -44,8 +47,9 @@ public class ZombieAI : MonoBehaviour
         if (Time.time >= nextAttackTime)
         {
             nextAttackTime = Time.time + attackCooldown;
-            // Simple damage to player (extend later with health system)
-            Debug.Log("Zombie attacked player!");
+            var carHealth = player.GetComponent<CarHealth>();
+            if (carHealth != null)
+                carHealth.TakeDamage(attackDamage);
         }
     }
 
@@ -53,18 +57,14 @@ public class ZombieAI : MonoBehaviour
     {
         if (isDead) return;
         health -= amount;
-        if (health <= 0)
-        {
-            Die();
-        }
+        if (health <= 0) Die();
     }
 
     void Die()
     {
         isDead = true;
         if (agent != null) agent.enabled = false;
-        // Optional: play death animation / ragdoll
-        Destroy(gameObject, 2f);
+        Destroy(gameObject, 1.5f);
         GameManager.Instance?.OnZombieKilled();
     }
 }
