@@ -9,87 +9,51 @@
     body { background: #000; overflow: hidden; touch-action: none; font-family: system-ui, sans-serif; }
     canvas { display: block; }
     #ui {
-      position: absolute;
-      top: 12px;
-      left: 12px;
-      color: #fff;
-      font-size: 15px;
-      text-shadow: 0 1px 3px #000;
-      pointer-events: none;
-      z-index: 10;
+      position: absolute; top: 10px; left: 10px; color: #fff;
+      font-size: 14px; text-shadow: 0 1px 2px #000; z-index: 10; pointer-events: none;
     }
     #gameover {
-      position: absolute;
-      inset: 0;
-      background: rgba(0,0,0,0.75);
-      display: none;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      color: #fff;
-      text-align: center;
-      z-index: 20;
+      position: absolute; inset: 0; background: rgba(0,0,0,0.8);
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      color: #fff; text-align: center; z-index: 30;
     }
     #controls {
-      position: absolute;
-      bottom: 20px;
-      left: 0;
-      right: 0;
-      display: flex;
-      justify-content: space-between;
-      padding: 0 20px;
-      z-index: 15;
-      pointer-events: none;
+      position: absolute; bottom: 16px; left: 0; right: 0;
+      display: flex; justify-content: space-between; padding: 0 16px; z-index: 20;
     }
-    #controls button {
-      pointer-events: auto;
-      width: 80px;
-      height: 80px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(255,255,255,0.15);
-      color: #fff;
-      font-size: 28px;
-      backdrop-filter: blur(4px);
-      touch-action: manipulation;
+    #controls button, #shootLeft, #shootRight {
+      width: 72px; height: 72px; border-radius: 50%; border: none;
+      background: rgba(255,255,255,0.18); color: #fff; font-size: 24px;
+      backdrop-filter: blur(6px);
     }
-    #controls button:active {
-      background: rgba(255,255,255,0.35);
+    #shootLeft, #shootRight {
+      position: absolute; bottom: 100px; width: 64px; height: 64px;
+      background: rgba(220,38,38,0.75); font-size: 13px; font-weight: bold;
     }
-    #shootBtn {
-      position: absolute;
-      bottom: 20px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 90px;
-      height: 90px;
-      border-radius: 50%;
-      border: none;
-      background: rgba(220,38,38,0.7);
-      color: #fff;
-      font-size: 16px;
-      font-weight: bold;
-      z-index: 15;
-    }
+    #shootLeft { left: 20px; }
+    #shootRight { right: 20px; }
   </style>
 </head>
 <body>
   <div id="ui">
-    <div>Fuel: <span id="fuel">100</span></div>
+    <div>Distance: <span id="miles">0</span> m</div>
     <div>Score: <span id="score">0</span></div>
-    <div>Miles: <span id="miles">0</span></div>
+    <div>Kills: <span id="kills">0</span></div>
+    <div>Health: <span id="health">100</span></div>
     <div>Latched: <span id="latched">0</span></div>
+    <div>Ammo: <span id="ammo">∞</span></div>
   </div>
 
   <div id="controls">
     <button id="leftBtn">←</button>
     <button id="rightBtn">→</button>
   </div>
-  <button id="shootBtn">SHOOT</button>
+  <button id="shootLeft">L SHOOT</button>
+  <button id="shootRight">R SHOOT</button>
 
   <div id="gameover">
-    <h1 style="font-size:36px;margin-bottom:12px">GAME OVER</h1>
-    <p id="finalscore" style="font-size:18px;margin-bottom:20px"></p>
+    <h1 style="font-size:34px;margin-bottom:10px">GAME OVER</h1>
+    <p id="finalscore" style="font-size:16px;margin-bottom:16px"></p>
     <p>Tap to restart</p>
   </div>
 

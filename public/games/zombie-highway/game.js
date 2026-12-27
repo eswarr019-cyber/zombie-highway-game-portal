@@ -1,85 +1,85 @@
 import * as THREE from 'three';
 
-// Simple Web Audio sounds (no external files)
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function playTone(freq, duration, type = 'square', vol = 0.1) {
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  gain.gain.value = vol;
-  osc.connect(gain);
-  gain.connect(audioCtx.destination);
-  osc.start();
-  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-  osc.stop(audioCtx.currentTime + duration);
+function playTone(freq, dur, type = 'square', vol = 0.08) {
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.value = vol;
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+  o.stop(audioCtx.currentTime + dur);
 }
-function playShoot() { playTone(800, 0.08, 'square', 0.08); }
-function playHit() { playTone(200, 0.15, 'sawtooth', 0.12); }
-function playSmash() { playTone(120, 0.25, 'triangle', 0.15); }
-function playGameOver() { playTone(150, 0.6, 'sine', 0.1); }
+const sfx = {
+  shoot: () => playTone(900, 0.06, 'square', 0.07),
+  hit: () => playTone(180, 0.12, 'sawtooth', 0.1),
+  scrape: () => playTone(90, 0.3, 'triangle', 0.12),
+  latch: () => playTone(140, 0.2, 'sine', 0.09),
+  over: () => playTone(100, 0.7, 'sine', 0.08)
+};
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x111118);
-scene.fog = new THREE.Fog(0x111118, 30, 90);
+scene.background = new THREE.Color(0x0c0c14);
+scene.fog = new THREE.Fog(0x0c0c14, 25, 85);
 
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 5.5, 10);
-camera.lookAt(0, 1, 0);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 180);
+camera.position.set(0, 5.8, 11);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 document.body.appendChild(renderer.domElement);
 
-scene.add(new THREE.AmbientLight(0x505060, 0.7));
-const sun = new THREE.DirectionalLight(0xfff5e0, 1.1);
-sun.position.set(8, 15, 5);
-scene.add(sun);
+scene.add(new THREE.AmbientLight(0x404050, 0.65));
+const light = new THREE.DirectionalLight(0xfff0d0, 1);
+light.position.set(6, 12, 4);
+scene.add(light);
 
-const road = new THREE.Mesh(
-  new THREE.PlaneGeometry(14, 300),
-  new THREE.MeshStandardMaterial({ color: 0x3a3a42, roughness: 0.95 })
-);
-road.rotation.x = -Math.PI / 2;
-road.position.z = -80;
-scene.add(road);
+// Endless road segments
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x33333a, roughness: 0.9 });
+const roads = [];
+for (let i = 0; i < 6; i++) {
+  const r = new THREE.Mesh(new THREE.PlaneGeometry(16, 40), roadMat);
+  r.rotation.x = -Math.PI / 2;
+  r.position.z = -i * 40;
+  scene.add(r);
+  roads.push(r);
+}
 
 const dashMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
 const dashes = [];
-for (let i = 0; i < 50; i++) {
-  const d = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 4), dashMat);
+for (let i = 0; i < 30; i++) {
+  const d = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 3.5), dashMat);
   d.rotation.x = -Math.PI / 2;
-  d.position.set(0, 0.03, -i * 6);
+  d.position.set(0, 0.02, -i * 8);
   scene.add(d);
   dashes.push(d);
 }
 
+// Car
 const car = new THREE.Group();
 const body = new THREE.Mesh(
-  new THREE.BoxGeometry(2.0, 0.7, 3.6),
-  new THREE.MeshStandardMaterial({ color: 0xb91c1c, metalness: 0.5, roughness: 0.25 })
+  new THREE.BoxGeometry(2.1, 0.65, 3.8),
+  new THREE.MeshStandardMaterial({ color: 0xc2410c, metalness: 0.45, roughness: 0.3 })
 );
 body.position.y = 0.55;
 car.add(body);
-
-const roof = new THREE.Mesh(
-  new THREE.BoxGeometry(1.7, 0.55, 1.6),
-  new THREE.MeshStandardMaterial({ color: 0x1f2937 })
+const cabin = new THREE.Mesh(
+  new THREE.BoxGeometry(1.75, 0.55, 1.7),
+  new THREE.MeshStandardMaterial({ color: 0x1e293b })
 );
-roof.position.set(0, 1.15, -0.3);
-car.add(roof);
-
-const win = new THREE.Mesh(
-  new THREE.BoxGeometry(1.5, 0.4, 0.1),
-  new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.6 })
+cabin.position.set(0, 1.15, -0.25);
+car.add(cabin);
+const glass = new THREE.Mesh(
+  new THREE.BoxGeometry(1.55, 0.35, 0.08),
+  new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55 })
 );
-win.position.set(0, 1.15, 0.5);
-car.add(win);
-
-const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
+glass.position.set(0, 1.15, 0.55);
+car.add(glass);
+const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 8);
 const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111 });
-[[-1.0, 0.38, 1.3], [1.0, 0.38, 1.3], [-1.0, 0.38, -1.3], [1.0, 0.38, -1.3]].forEach(([x,y,z]) => {
+[[-1.05, 0.4, 1.35], [1.05, 0.4, 1.35], [-1.05, 0.4, -1.35], [1.05, 0.4, -1.35]].forEach(([x,y,z]) => {
   const w = new THREE.Mesh(wheelGeo, wheelMat);
   w.rotation.z = Math.PI / 2;
   w.position.set(x, y, z);
@@ -87,11 +87,14 @@ const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111 });
 });
 scene.add(car);
 
+// State
 let playerX = 0;
-const speed = 0.22;
+let tilt = 0;
+const baseSpeed = 0.2;
 let distance = 0;
 let score = 0;
-let fuel = 100;
+let kills = 0;
+let health = 100;
 let gameOver = false;
 let latched = [];
 
@@ -99,205 +102,220 @@ const zombies = [];
 const obstacles = [];
 const bullets = [];
 
-const zombieMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
-const obsMat = new THREE.MeshStandardMaterial({ color: 0x57534e });
+const zMat = new THREE.MeshStandardMaterial({ color: 0x22c55e });
+const oMat = new THREE.MeshStandardMaterial({ color: 0x57534e });
 
 function spawnZombie() {
   const side = Math.random() < 0.5 ? -1 : 1;
-  const z = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.7, 0.55), zombieMat);
-  z.position.set(side * (5.5 + Math.random() * 1.5), 0.85, -45 - Math.random() * 25);
-  z.userData = { speed: 0.12 + Math.random() * 0.08 };
+  const z = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.65, 0.5), zMat);
+  z.position.set(side * (6 + Math.random() * 2), 0.82, -50 - Math.random() * 30);
+  z.userData = { speed: 0.1 + Math.random() * 0.07, hp: 2 };
   scene.add(z);
   zombies.push(z);
 }
-
 function spawnObstacle() {
-  const o = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.9, 1.4), obsMat);
-  o.position.set((Math.random() - 0.5) * 7, 0.45, -60 - Math.random() * 40);
+  const o = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1, 1.6), oMat);
+  o.position.set((Math.random() - 0.5) * 8, 0.5, -70 - Math.random() * 50);
   scene.add(o);
   obstacles.push(o);
 }
+setInterval(() => !gameOver && spawnZombie(), 650);
+setInterval(() => !gameOver && spawnObstacle(), 1900);
 
-setInterval(() => !gameOver && spawnZombie(), 700);
-setInterval(() => !gameOver && spawnObstacle(), 2000);
-
-let tLeft = false, tRight = false, tShoot = false;
+let steerL = false, steerR = false, shootL = false, shootR = false;
 let lastShot = 0;
 
-function shoot() {
-  if (Date.now() - lastShot < 140) return;
+function fire(side) {
+  if (Date.now() - lastShot < 120) return;
   lastShot = Date.now();
-  playShoot();
-  const b = new THREE.Mesh(
-    new THREE.SphereGeometry(0.09, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xfde047 })
-  );
-  b.position.set(playerX, 1.3, 3);
-  b.userData.speed = 0.7;
+  sfx.shoot();
+  const b = new THREE.Mesh(new THREE.SphereGeometry(0.08), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
+  b.position.set(playerX + side * 0.6, 1.3, 3.5);
+  b.userData = { speed: 0.75, side };
   scene.add(b);
   bullets.push(b);
 }
 
-// On-screen buttons
+// Buttons
 const leftBtn = document.getElementById('leftBtn');
 const rightBtn = document.getElementById('rightBtn');
-const shootBtn = document.getElementById('shootBtn');
+const shootLeft = document.getElementById('shootLeft');
+const shootRight = document.getElementById('shootRight');
 
-function setSteer(left, right) { tLeft = left; tRight = right; }
+leftBtn.addEventListener('touchstart', e => { e.preventDefault(); steerL = true; }, { passive: false });
+leftBtn.addEventListener('touchend', () => steerL = false);
+rightBtn.addEventListener('touchstart', e => { e.preventDefault(); steerR = true; }, { passive: false });
+rightBtn.addEventListener('touchend', () => steerR = false);
+shootLeft.addEventListener('touchstart', e => { e.preventDefault(); shootL = true; }, { passive: false });
+shootLeft.addEventListener('touchend', () => shootL = false);
+shootRight.addEventListener('touchstart', e => { e.preventDefault(); shootR = true; }, { passive: false });
+shootRight.addEventListener('touchend', () => shootR = false);
 
-leftBtn.addEventListener('touchstart', e => { e.preventDefault(); setSteer(true, false); }, { passive: false });
-leftBtn.addEventListener('touchend', () => setSteer(false, false));
-rightBtn.addEventListener('touchstart', e => { e.preventDefault(); setSteer(false, true); }, { passive: false });
-rightBtn.addEventListener('touchend', () => setSteer(false, false));
-
-shootBtn.addEventListener('touchstart', e => { e.preventDefault(); tShoot = true; }, { passive: false });
-shootBtn.addEventListener('touchend', () => tShoot = false);
-
-// Keyboard still works
 window.addEventListener('keydown', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') tLeft = true;
-  if (e.key === 'ArrowRight' || e.key === 'd') tRight = true;
-  if (e.key === ' ' || e.key === 'ArrowUp') { e.preventDefault(); tShoot = true; }
+  if (e.key === 'ArrowLeft' || e.key === 'a') steerL = true;
+  if (e.key === 'ArrowRight' || e.key === 'd') steerR = true;
+  if (e.key === 'q') shootL = true;
+  if (e.key === 'e' || e.key === ' ') { e.preventDefault(); shootR = true; }
 });
 window.addEventListener('keyup', e => {
-  if (e.key === 'ArrowLeft' || e.key === 'a') tLeft = false;
-  if (e.key === 'ArrowRight' || e.key === 'd') tRight = false;
-  if (e.key === ' ' || e.key === 'ArrowUp') tShoot = false;
+  if (e.key === 'ArrowLeft' || e.key === 'a') steerL = false;
+  if (e.key === 'ArrowRight' || e.key === 'd') steerR = false;
+  if (e.key === 'q') shootL = false;
+  if (e.key === 'e' || e.key === ' ') shootR = false;
 });
-
-function restart() {
-  gameOver = false;
-  fuel = 100; score = 0; distance = 0; playerX = 0;
-  latched.forEach(l => scene.remove(l.mesh));
-  latched = [];
-  zombies.forEach(z => scene.remove(z));
-  obstacles.forEach(o => scene.remove(o));
-  bullets.forEach(b => scene.remove(b));
-  zombies.length = obstacles.length = bullets.length = 0;
-  document.getElementById('gameover').style.display = 'none';
-}
 
 function endGame() {
   if (gameOver) return;
   gameOver = true;
-  playGameOver();
+  sfx.over();
   document.getElementById('finalscore').textContent =
-    `Score: ${Math.floor(score)}  |  ${Math.floor(distance)} miles`;
+    `Distance: ${Math.floor(distance)}m  |  Kills: ${kills}  |  Score: ${Math.floor(score)}`;
   document.getElementById('gameover').style.display = 'flex';
 }
-
-document.getElementById('gameover').addEventListener('click', restart);
+document.getElementById('gameover').onclick = () => location.reload();
 
 function updateUI() {
-  document.getElementById('fuel').textContent = Math.floor(fuel);
-  document.getElementById('score').textContent = Math.floor(score);
   document.getElementById('miles').textContent = Math.floor(distance);
+  document.getElementById('score').textContent = Math.floor(score);
+  document.getElementById('kills').textContent = kills;
+  document.getElementById('health').textContent = Math.floor(health);
   document.getElementById('latched').textContent = latched.length;
 }
 
 function animate() {
   requestAnimationFrame(animate);
-  if (gameOver) {
-    renderer.render(scene, camera);
-    return;
-  }
+  if (gameOver) { renderer.render(scene, camera); return; }
 
+  // Move road
+  roads.forEach(r => {
+    r.position.z += baseSpeed * 2.2;
+    if (r.position.z > 20) r.position.z -= 240;
+  });
   dashes.forEach(d => {
-    d.position.z += speed * 3;
-    if (d.position.z > 10) d.position.z -= 300;
+    d.position.z += baseSpeed * 2.2;
+    if (d.position.z > 10) d.position.z -= 240;
   });
 
-  distance += speed * 0.6;
-  score += 0.06;
-  fuel -= 0.015;
-  if (fuel <= 0) endGame();
+  distance += baseSpeed * 0.8;
+  score += 0.05;
+  health -= 0.008;
+  if (health <= 0) endGame();
 
-  if (tLeft) playerX -= 0.09;
-  if (tRight) playerX += 0.09;
-  playerX = THREE.MathUtils.clamp(playerX, -4, 4);
+  // Steer + tilt from latched
+  if (steerL) playerX -= 0.085;
+  if (steerR) playerX += 0.085;
+  playerX = THREE.MathUtils.clamp(playerX, -4.2, 4.2);
+
+  const leftWeight = latched.filter(l => l.side < 0).length;
+  const rightWeight = latched.filter(l => l.side > 0).length;
+  tilt = THREE.MathUtils.lerp(tilt, (rightWeight - leftWeight) * 0.12, 0.1);
   car.position.x = playerX;
+  car.rotation.z = tilt;
 
-  if (tShoot) shoot();
+  if (shootL) fire(-1);
+  if (shootR) fire(1);
 
+  // Bullets
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
     b.position.z -= b.userData.speed;
-    if (b.position.z < -70) {
-      scene.remove(b);
-      bullets.splice(i, 1);
-    }
+    if (b.position.z < -80) { scene.remove(b); bullets.splice(i, 1); }
   }
 
+  // Zombies
   for (let i = zombies.length - 1; i >= 0; i--) {
     const z = zombies[i];
-    z.position.z += z.userData.speed * 4;
+    z.position.z += z.userData.speed * 4.5;
 
-    if (Math.abs(z.position.z) < 2.5 && Math.abs(z.position.x - playerX) < 2.2 && latched.length < 4) {
+    // Attach
+    if (Math.abs(z.position.z) < 2.2 && Math.abs(z.position.x - playerX) < 2.4 && latched.length < 5) {
       const side = z.position.x < playerX ? -1 : 1;
-      const latchMesh = z.clone();
-      latchMesh.position.set(playerX + side * 1.6, 0.9, 0);
-      scene.add(latchMesh);
-      latched.push({ mesh: latchMesh, side });
+      const mesh = z.clone();
+      mesh.position.set(playerX + side * 1.7, 0.95, 0);
+      scene.add(mesh);
+      latched.push({ mesh, side, hp: z.userData.hp });
       scene.remove(z);
       zombies.splice(i, 1);
-      playHit();
+      sfx.latch();
       continue;
     }
 
+    // Bullet hit free zombie
     for (let bi = bullets.length - 1; bi >= 0; bi--) {
-      if (bullets[bi].position.distanceTo(z.position) < 1.1) {
-        scene.remove(z);
+      if (bullets[bi].position.distanceTo(z.position) < 1.15) {
+        z.userData.hp--;
         scene.remove(bullets[bi]);
-        zombies.splice(i, 1);
         bullets.splice(bi, 1);
-        score += 18;
-        playHit();
+        if (z.userData.hp <= 0) {
+          scene.remove(z);
+          zombies.splice(i, 1);
+          kills++;
+          score += 20;
+          sfx.hit();
+        }
         break;
       }
     }
 
-    if (z.position.z > 12) {
-      scene.remove(z);
-      zombies.splice(i, 1);
-    }
+    if (z.position.z > 15) { scene.remove(z); zombies.splice(i, 1); }
   }
 
-  latched.forEach(l => {
-    l.mesh.position.x = playerX + l.side * 1.6;
+  // Update latched + scrape check
+  for (let li = latched.length - 1; li >= 0; li--) {
+    const l = latched[li];
+    l.mesh.position.x = playerX + l.side * 1.7;
     l.mesh.position.z = 0;
-  });
 
-  for (let i = obstacles.length - 1; i >= 0; i--) {
-    const o = obstacles[i];
-    o.position.z += speed * 3;
-
-    if (Math.abs(o.position.z) < 2 && Math.abs(o.position.x - playerX) < 1.6) {
-      if (latched.length > 0) {
-        const removed = latched.shift();
-        scene.remove(removed.mesh);
-        score += 35;
+    // Scrape against obstacles
+    for (let oi = obstacles.length - 1; oi >= 0; oi--) {
+      const o = obstacles[oi];
+      if (Math.abs(o.position.z) < 2.5 && Math.abs(o.position.x - (playerX + l.side * 1.7)) < 1.3) {
+        l.hp--;
+        sfx.scrape();
+        if (l.hp <= 0) {
+          scene.remove(l.mesh);
+          latched.splice(li, 1);
+          kills++;
+          score += 40;
+        }
         scene.remove(o);
-        obstacles.splice(i, 1);
-        playSmash();
-      } else {
-        endGame();
+        obstacles.splice(oi, 1);
+        break;
       }
     }
 
-    if (o.position.z > 10) {
-      scene.remove(o);
-      obstacles.splice(i, 1);
+    // Shoot latched
+    for (let bi = bullets.length - 1; bi >= 0; bi--) {
+      if (bullets[bi].position.distanceTo(l.mesh.position) < 1.3) {
+        l.hp--;
+        scene.remove(bullets[bi]);
+        bullets.splice(bi, 1);
+        if (l.hp <= 0) {
+          scene.remove(l.mesh);
+          latched.splice(li, 1);
+          kills++;
+          score += 25;
+          sfx.hit();
+        }
+        break;
+      }
     }
   }
 
-  if (latched.length && bullets.length && Math.random() < 0.08) {
-    const removed = latched.shift();
-    scene.remove(removed.mesh);
-    score += 20;
-    playHit();
+  // Obstacles move + crash if no latched to absorb
+  for (let i = obstacles.length - 1; i >= 0; i--) {
+    const o = obstacles[i];
+    o.position.z += baseSpeed * 2.2;
+    if (Math.abs(o.position.z) < 1.8 && Math.abs(o.position.x - playerX) < 1.5 && latched.length === 0) {
+      health -= 30;
+      scene.remove(o);
+      obstacles.splice(i, 1);
+      if (health <= 0) endGame();
+    }
+    if (o.position.z > 12) { scene.remove(o); obstacles.splice(i, 1); }
   }
 
-  if (latched.length >= 4) endGame();
+  if (latched.length >= 5 || Math.abs(tilt) > 0.55) endGame();
 
   updateUI();
   renderer.render(scene, camera);
@@ -309,8 +327,6 @@ window.addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
 });
 
-// Resume audio on first interaction (required by browsers)
-document.body.addEventListener('touchstart', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); }, { once: true });
-document.body.addEventListener('click', () => { if (audioCtx.state === 'suspended') audioCtx.resume(); }, { once: true });
+document.body.addEventListener('touchstart', () => audioCtx.state === 'suspended' && audioCtx.resume(), { once: true });
 
 animate();
