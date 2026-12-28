@@ -63,6 +63,7 @@ export class NightShift {
     this.resize();
     this.player.x = this.w / 2;
     this.player.y = this.h / 2;
+    for (let i = 0; i < 6; i++) this.spawn();
     this.bind();
     this.push();
     this.raf = requestAnimationFrame(this.frame);
@@ -304,7 +305,7 @@ export class NightShift {
       r: elite ? 18 : dart ? 9 : 12,
       hp: elite ? 8 + Math.floor(this.time / 30) : dart ? 1 : 3,
       speed: elite ? 42 : dart ? 92 : 56 + Math.min(40, this.time * 0.4),
-      tint: elite ? "#c23b4a" : dart ? "#7d6cff" : "#2a2140",
+      tint: elite ? "#e85d6c" : dart ? "#c4b6ff" : "#b7a4e0",
       elite,
     });
   }
@@ -405,13 +406,18 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    ctx.fillStyle = "#1b140c";
+    ctx.fillStyle = "#4a3424";
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y + 5, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#24180f";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - 8, 12, Math.PI, 0);
+    ctx.lineTo(p.x + 12, p.y + 2);
     ctx.fill();
     ctx.fillStyle = "#f6b24a";
     ctx.beginPath();
-    ctx.arc(p.x + 6, p.y + 2, 4, 0, Math.PI * 2);
+    ctx.arc(p.x + 12, p.y + 8, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
     if (this.stick.on) {
