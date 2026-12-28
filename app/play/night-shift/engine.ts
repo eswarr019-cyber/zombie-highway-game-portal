@@ -42,7 +42,8 @@ export class NightShift {
   private rateMul = 1;
   private flash = 0;
   private firing = false;
-  private pad = { l: false, r: false, u: false, d: false };
+  private wish = { x: 0, y: 0 };
+  private flow = { x: 0, y: 0 };
   private shade: HTMLCanvasElement | null = null;
   private walk = 0;
   private voices: Record<string, HTMLAudioElement[]> = {};
@@ -98,6 +99,8 @@ export class NightShift {
   pause() {
     if (this.mode === "play") this.mode = "pause";
     this.firing = false;
+    this.wish.x = 0;
+    this.wish.y = 0;
   }
 
   resume() {
@@ -116,9 +119,17 @@ export class NightShift {
     this.firing = on && this.mode === "play";
   }
 
-  hold(dir: "l" | "r" | "u" | "d", on: boolean) {
-    if (on) this.arm();
-    this.pad[dir] = on;
+  nudge(x: number, y: number) {
+    this.arm();
+    const mag = Math.hypot(x, y);
+    if (mag < 0.16) {
+      this.wish.x = 0;
+      this.wish.y = 0;
+      return;
+    }
+    const used = Math.min(1, mag);
+    this.wish.x = (x / mag) * used;
+    this.wish.y = (y / mag) * used;
   }
 
   toggleGun() {
@@ -173,35 +184,12 @@ export class NightShift {
   private onDown = (event: PointerEvent) => {
     if (this.mode !== "play") return;
     this.arm();
-    this.pointer = event.pointerId;
-    const point = this.local(event);
-    this.stick.on = true;
-    this.stick.ox = point.x;
-    this.stick.oy = point.y;
-    this.stick.x = 0;
-    this.stick.y = 0;
-    this.canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
   };
 
-  private onMove = (event: PointerEvent) => {
-    if (!this.stick.on || event.pointerId !== this.pointer) return;
-    const point = this.local(event);
-    const dx = point.x - this.stick.ox;
-    const dy = point.y - this.stick.oy;
-    const mag = Math.hypot(dx, dy) || 1;
-    const cap = 70;
-    const used = Math.min(mag, cap);
-    this.stick.x = (dx / mag) * (used / cap);
-    this.stick.y = (dy / mag) * (used / cap);
-  };
+  private onMove = () => undefined;
 
-  private onUp = (event: PointerEvent) => {
-    if (event.pointerId !== this.pointer) return;
-    this.stick.on = false;
-    this.stick.x = 0;
-    this.stick.y = 0;
-    this.pointer = -1;
-  };
+  private onUp = () => undefined;
 
   private local(event: PointerEvent) {
     const rect = this.canvas.getBoundingClientRect();
@@ -228,36 +216,34 @@ export class NightShift {
 
   private simulate(dt: number) {
     const p = this.player;
-    let mx = 0;
-    let my = 0;
-    if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) mx -= 1;
-    if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) mx += 1;
-    if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) my -= 1;
-    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) my += 1;
-    const px = (this.pad.r ? 1 : 0) - (this.pad.l ? 1 : 0);
-    const py = (this.pad.d ? 1 : 0) - (this.pad.u ? 1 : 0);
-    if (px || py) {
-      mx = px;
-      my = py;
+    let tx = 0;
+    let ty = 0;
+    if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) tx -= 1;
+    if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) tx += 1;
+    if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) ty -= 1;
+    if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) ty += 1;
+    if (!tx && !ty) {
+      tx = this.wish.x;
+      ty = this.wish.y;
     }
-    if (this.stick.on) {
-      mx = this.stick.x;
-      my = this.stick.y;
-    }
-    if (mx < -0.15) p.face = -1;
-    else if (mx > 0.15) p.face = 1;
-    const mag = Math.hypot(mx, my);
+    const mag = Math.hypot(tx, ty);
     if (mag > 1) {
-      mx /= mag;
-      my /= mag;
+      tx /= mag;
+      ty /= mag;
     }
-    if (mag > 0.12) {
-      p.aim = Math.atan2(my, mx);
-      this.walk += (p.speed * mag * dt) / 26;
+    const ease = 1 - Math.exp(-dt * 11);
+    this.flow.x += (tx - this.flow.x) * ease;
+    this.flow.y += (ty - this.flow.y) * ease;
+    const moving = Math.hypot(this.flow.x, this.flow.y);
+    if (this.flow.x < -0.12) p.face = -1;
+    else if (this.flow.x > 0.12) p.face = 1;
+    if (moving > 0.12) {
+      p.aim = Math.atan2(this.flow.y, this.flow.x);
+      this.walk += (p.speed * Math.min(1, moving) * dt) / 26;
     }
     this.flash = Math.max(0, this.flash - dt);
-    p.x += mx * p.speed * dt;
-    p.y += my * p.speed * dt;
+    p.x += this.flow.x * p.speed * dt;
+    p.y += this.flow.y * p.speed * dt;
     p.hurt = Math.max(0, p.hurt - dt);
     this.time += dt;
     this.fireT = Math.max(0, this.fireT - dt);
@@ -629,7 +615,7 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    const moving = this.stick.on || this.keys.has("KeyW") || this.keys.has("KeyA") || this.keys.has("KeyS") || this.keys.has("KeyD") || this.keys.has("ArrowUp") || this.keys.has("ArrowDown") || this.keys.has("ArrowLeft") || this.keys.has("ArrowRight");
+    const moving = Math.hypot(this.flow.x, this.flow.y) > 0.12;
     const wave = Math.sin(this.walk);
     const lift = moving ? wave * wave : 0;
     const s = this.scale();
@@ -674,16 +660,6 @@ export class NightShift {
     this.darkness();
     this.drawEyes();
     this.drawShots();
-    if (this.stick.on) {
-      ctx.strokeStyle = "rgba(255,255,255,0.35)";
-      ctx.beginPath();
-      ctx.arc(this.stick.ox, this.stick.oy, 36, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "rgba(246,178,74,0.8)";
-      ctx.beginPath();
-      ctx.arc(this.stick.ox + this.stick.x * 24, this.stick.oy + this.stick.y * 24, 12, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   private darkness() {

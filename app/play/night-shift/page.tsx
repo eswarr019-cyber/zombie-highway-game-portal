@@ -4,6 +4,52 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { NightShift, type NightHud, type Offer } from './engine';
 
+function WalkStick({ onMove }: { onMove: (x: number, y: number) => void }) {
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+  const active = useRef(-1);
+  const reach = 36;
+  const place = (clientX: number, clientY: number, box: DOMRect) => {
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const mag = Math.hypot(dx, dy) || 1;
+    const used = Math.min(mag, reach);
+    dx = (dx / mag) * used;
+    dy = (dy / mag) * used;
+    setKnob({ x: dx, y: dy });
+    onMove(dx / reach, dy / reach);
+  };
+  const release = () => {
+    active.current = -1;
+    setKnob({ x: 0, y: 0 });
+    onMove(0, 0);
+  };
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-8 left-4 flex h-28 w-28 touch-none items-center justify-center rounded-full border border-[#f6b24a]/60 bg-black/50 shadow-[0_0_28px_rgba(246,178,74,0.28)]"
+      onPointerDown={(event) => {
+        event.preventDefault();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        active.current = event.pointerId;
+        place(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+      }}
+      onPointerMove={(event) => {
+        if (event.pointerId !== active.current) return;
+        place(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+    >
+      <span className="pointer-events-none absolute text-[10px] tracking-[0.16em] text-[#f6b24a]/80">WALK</span>
+      <span
+        className="pointer-events-none absolute h-12 w-12 rounded-full bg-[#f6b24a] shadow-[0_6px_16px_rgba(0,0,0,0.45)]"
+        style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
+      />
+    </div>
+  );
+}
+
 export default function NightShiftPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const gameRef = useRef<NightShift | null>(null);
@@ -89,31 +135,7 @@ export default function NightShiftPage() {
             {paused ? 'Resume' : 'Pause'}
           </button>
         </div>
-          <div className="absolute bottom-6 left-2 grid h-[9.5rem] w-[9.5rem] grid-cols-3 grid-rows-3">
-            {(
-              [
-                ['u', '↑', 'col-start-2'],
-                ['l', '←', 'col-start-1 row-start-2'],
-                ['r', '→', 'col-start-3 row-start-2'],
-                ['d', '↓', 'col-start-2 row-start-3'],
-              ] as const
-            ).map(([dir, label, place]) => (
-              <button
-                key={dir}
-                type="button"
-                className={`pointer-events-auto h-12 w-12 self-center justify-self-center rounded-xl bg-black/70 text-lg font-semibold touch-none ${place}`}
-                onPointerDown={(event) => {
-                  event.preventDefault();
-                  gameRef.current?.hold(dir, true);
-                }}
-                onPointerUp={() => gameRef.current?.hold(dir, false)}
-                onPointerLeave={() => gameRef.current?.hold(dir, false)}
-                onPointerCancel={() => gameRef.current?.hold(dir, false)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <WalkStick onMove={(x, y) => gameRef.current?.nudge(x, y)} />
           <button
             type="button"
             className="pointer-events-auto absolute right-3 bottom-24 h-16 w-16 touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
