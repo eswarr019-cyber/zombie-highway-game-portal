@@ -12,6 +12,10 @@
       position: absolute; top: 10px; left: 10px; color: #fff;
       font-size: 14px; text-shadow: 0 1px 2px #000; z-index: 10; pointer-events: none;
     }
+    .bar-bg { width: 140px; height: 8px; background: #334155; border-radius: 4px; margin: 2px 0 6px; overflow: hidden; }
+    .bar { height: 100%; transition: width 0.15s; }
+    #healthBar { background: #22c55e; }
+    #fuelBar { background: #f59e0b; }
     #start, #gameover {
       position: absolute; inset: 0; background: rgba(0,0,0,0.82);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -44,6 +48,9 @@
     <div>Score: <span id="score">0</span></div>
     <div>Kills: <span id="kills">0</span></div>
     <div>Health: <span id="health">100</span></div>
+    <div class="bar-bg"><div id="healthBar" class="bar" style="width:100%"></div></div>
+    <div>Fuel: <span id="fuel">100</span></div>
+    <div class="bar-bg"><div id="fuelBar" class="bar" style="width:100%"></div></div>
     <div>Latched: <span id="latched">0</span></div>
   </div>
 
@@ -56,7 +63,7 @@
 
   <div id="start">
     <h1>ZOMBIE HIGHWAY</h1>
-    <p>Survive the apocalypse. Shoot or scrape them off.</p>
+    <p>Survive the apocalypse. Shoot or scrape them off. Watch your fuel!</p>
     <button id="playBtn">PLAY</button>
   </div>
 

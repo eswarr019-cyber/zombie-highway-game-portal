@@ -11,10 +11,10 @@ CREATE TABLE IF NOT EXISTS games (
 
 -- Force update images with better matching ones
 INSERT INTO games (id, title, description, status, image_url, playable, play_path, sort_order) VALUES
-('zombie-highway', 'Zombie Highway Survival', 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.', 'Play Now', 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1200&q=85', true, '/play/zombie-highway', 1),
-('galaxy-explorer', 'Galaxy Planet Explorer', 'Explore planets, collect resources, and unlock new galaxies.', 'Coming Soon', 'https://images.unsplash.com/photo-1462331940025-496dfbfc7564?w=1200&q=85', false, null, 2),
+('zombie-highway', 'Zombie Highway Survival', 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.', 'Play Now', 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=1200&q=85', true, '/play/zombie-highway', 1),
+('galaxy-explorer', 'Galaxy Planet Explorer', 'Explore planets, collect resources, and unlock new galaxies.', 'Coming Soon', 'https://images.unsplash.com/photo-1446776653964-20c1d3a81b06?w=1200&q=85', false, null, 2),
 ('dino-island', 'Dinosaur Island Survival', 'Survive, hunt, build shelters, and escape dangerous dinosaurs.', 'Coming Soon', 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=1200&q=85', false, null, 3),
-('deep-sea', 'Deep Sea Treasure Hunter', 'Dive into underwater cities, discover treasure, and avoid sharks.', 'Coming Soon', 'https://images.unsplash.com/photo-1682687220742-aba13b6e50ba?w=1200&q=85', false, null, 4),
+('deep-sea', 'Deep Sea Treasure Hunter', 'Dive into underwater cities, discover treasure, and avoid sharks.', 'Coming Soon', 'https://images.unsplash.com/photo-1559827260-dc66d52bef19?w=1200&q=85', false, null, 4),
 ('offroad', 'Extreme Off-Road Challenge', 'Climb mountains, cross rivers, and conquer impossible tracks.', 'Coming Soon', 'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=1200&q=85', false, null, 5)
 ON CONFLICT (id) DO UPDATE SET
   image_url = EXCLUDED.image_url,

@@ -34,6 +34,7 @@ const sfx = {
   hit: () => playTone(160, 0.1, 'sawtooth', 0.09),
   scrape: () => playTone(80, 0.25, 'triangle', 0.1),
   latch: () => playTone(120, 0.18, 'sine', 0.08),
+  fuel: () => playTone(400, 0.15, 'sine', 0.08),
   over: () => playTone(90, 0.6, 'sine', 0.07)
 };
 
@@ -46,7 +47,7 @@ camera.position.set(0, 5.8, 11);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 document.body.appendChild(renderer.domElement);
 
 scene.add(new THREE.AmbientLight(0x404050, 0.7));
@@ -92,33 +93,27 @@ function createCar() {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
   const glassMat = new THREE.MeshStandardMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.5 });
 
-  // Main body
   const body = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.55, 3.6), bodyMat);
   body.position.y = 0.5;
   group.add(body);
 
-  // Hood
   const hood = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.15, 1.2), bodyMat);
   hood.position.set(0, 0.7, 1.0);
   group.add(hood);
 
-  // Cabin
   const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 1.5), darkMat);
   cabin.position.set(0, 1.05, -0.2);
   group.add(cabin);
 
-  // Windshield
   const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.4, 0.05), glassMat);
   windshield.position.set(0, 1.1, 0.55);
   windshield.rotation.x = -0.3;
   group.add(windshield);
 
-  // Rear
   const trunk = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.2, 0.8), bodyMat);
   trunk.position.set(0, 0.65, -1.4);
   group.add(trunk);
 
-  // Wheels
   const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111 });
   [[-1.05, 0.38, 1.2], [1.05, 0.38, 1.2], [-1.05, 0.38, -1.2], [1.05, 0.38, -1.2]].forEach(([x,y,z]) => {
@@ -139,17 +134,14 @@ function createZombie(type) {
   const mat = new THREE.MeshStandardMaterial({ color: type.color });
   const dark = new THREE.MeshStandardMaterial({ color: 0x14532d });
 
-  // Torso
   const torso = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.7, 0.35), mat);
   torso.position.y = 0.9;
   group.add(torso);
 
-  // Head
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), mat);
   head.position.y = 1.4;
   group.add(head);
 
-  // Eyes
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x000 });
   const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.04), eyeMat);
   eyeL.position.set(-0.08, 1.42, 0.18);
@@ -158,7 +150,6 @@ function createZombie(type) {
   eyeR.position.x = 0.08;
   group.add(eyeR);
 
-  // Arms
   const armGeo = new THREE.BoxGeometry(0.15, 0.55, 0.15);
   const armL = new THREE.Mesh(armGeo, dark);
   armL.position.set(-0.4, 0.85, 0);
@@ -167,7 +158,6 @@ function createZombie(type) {
   armR.position.x = 0.4;
   group.add(armR);
 
-  // Legs
   const legGeo = new THREE.BoxGeometry(0.18, 0.6, 0.18);
   const legL = new THREE.Mesh(legGeo, dark);
   legL.position.set(-0.15, 0.3, 0);
@@ -176,7 +166,7 @@ function createZombie(type) {
   legR.position.x = 0.15;
   group.add(legR);
 
-  group.userData = { speed: type.speed, hp: type.hp };
+  group.userData = { speed: type.speed, hp: type.hp, bob: Math.random() * Math.PI * 2 };
   return group;
 }
 
@@ -193,15 +183,34 @@ let distance = 0;
 let score = 0;
 let kills = 0;
 let health = 100;
+let fuel = 100;
 let gameOver = false;
 let playing = false;
 let latched = [];
+const particles = [];
 
 const zombies = [];
 const obstacles = [];
+const fuels = [];
 const bullets = [];
 
 const oMat = new THREE.MeshStandardMaterial({ color: 0x57534e });
+const fuelMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 0.4 });
+
+function spawnParticle(pos, color) {
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.SphereGeometry(0.08), new THREE.MeshBasicMaterial({ color }));
+    p.position.copy(pos);
+    p.userData = {
+      vx: (Math.random() - 0.5) * 0.4,
+      vy: Math.random() * 0.3 + 0.1,
+      vz: (Math.random() - 0.5) * 0.4,
+      life: 1
+    };
+    scene.add(p);
+    particles.push(p);
+  }
+}
 
 function spawnZombie() {
   const type = zombieTypes[Math.floor(Math.random() * zombieTypes.length)];
@@ -217,6 +226,12 @@ function spawnObstacle() {
   scene.add(o);
   obstacles.push(o);
 }
+function spawnFuel() {
+  const f = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.6, 8), fuelMat);
+  f.position.set((Math.random() - 0.5) * 7, 0.4, -60 - Math.random() * 40);
+  scene.add(f);
+  fuels.push(f);
+}
 
 let steerL = false, steerR = false, shootL = false, shootR = false;
 let lastShot = 0;
@@ -226,7 +241,6 @@ function fire(side) {
   lastShot = Date.now();
   sfx.shoot();
   const b = new THREE.Mesh(new THREE.SphereGeometry(0.07), new THREE.MeshBasicMaterial({ color: 0xfde047 }));
-  // Directional: left shoots leftward, right shoots rightward
   b.position.set(playerX + side * 0.8, 1.2, 2.5);
   b.userData = { vx: side * 0.25, vz: -0.7 };
   scene.add(b);
@@ -292,7 +306,10 @@ function updateUI() {
   document.getElementById('score').textContent = Math.floor(score);
   document.getElementById('kills').textContent = kills;
   document.getElementById('health').textContent = Math.floor(health);
+  document.getElementById('fuel').textContent = Math.floor(fuel);
   document.getElementById('latched').textContent = latched.length;
+  document.getElementById('healthBar').style.width = Math.max(0, health) + '%';
+  document.getElementById('fuelBar').style.width = Math.max(0, fuel) + '%';
 }
 
 let spawnTimer = 0;
@@ -303,6 +320,7 @@ function animate() {
   spawnTimer++;
   if (spawnTimer % 40 === 0) spawnZombie();
   if (spawnTimer % 110 === 0) spawnObstacle();
+  if (spawnTimer % 180 === 0) spawnFuel();
 
   roads.forEach(r => {
     r.position.z += baseSpeed * 2.2;
@@ -320,7 +338,8 @@ function animate() {
   distance += baseSpeed * 0.8;
   score += 0.05;
   health -= 0.006;
-  if (health <= 0) endGame();
+  fuel -= 0.018;
+  if (health <= 0 || fuel <= 0) endGame();
 
   updateEngine(1);
 
@@ -334,8 +353,26 @@ function animate() {
   car.position.x = playerX;
   car.rotation.z = tilt;
 
+  // Camera follow
+  camera.position.x = THREE.MathUtils.lerp(camera.position.x, playerX * 0.4, 0.08);
+  camera.position.y = 5.8 + Math.abs(tilt) * 1.2;
+
   if (shootL) fire(-1);
   if (shootR) fire(1);
+
+  // Particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.position.x += p.userData.vx;
+    p.position.y += p.userData.vy;
+    p.position.z += p.userData.vz;
+    p.userData.life -= 0.03;
+    p.scale.setScalar(p.userData.life);
+    if (p.userData.life <= 0) {
+      scene.remove(p);
+      particles.splice(i, 1);
+    }
+  }
 
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i];
@@ -350,6 +387,7 @@ function animate() {
   for (let i = zombies.length - 1; i >= 0; i--) {
     const z = zombies[i];
     z.position.z += z.userData.speed * 4.5;
+    z.position.y = Math.sin(Date.now() * 0.008 + z.userData.bob) * 0.15;
 
     if (Math.abs(z.position.z) < 2.2 && Math.abs(z.position.x - playerX) < 2.4 && latched.length < 5) {
       const side = z.position.x < playerX ? -1 : 1;
@@ -369,6 +407,7 @@ function animate() {
         scene.remove(bullets[bi]);
         bullets.splice(bi, 1);
         if (z.userData.hp <= 0) {
+          spawnParticle(z.position, 0x22c55e);
           scene.remove(z);
           zombies.splice(i, 1);
           kills++;
@@ -393,6 +432,7 @@ function animate() {
         l.hp--;
         sfx.scrape();
         if (l.hp <= 0) {
+          spawnParticle(l.mesh.position, 0xef4444);
           scene.remove(l.mesh);
           latched.splice(li, 1);
           kills++;
@@ -410,6 +450,7 @@ function animate() {
         scene.remove(bullets[bi]);
         bullets.splice(bi, 1);
         if (l.hp <= 0) {
+          spawnParticle(l.mesh.position, 0xef4444);
           scene.remove(l.mesh);
           latched.splice(li, 1);
           kills++;
@@ -431,6 +472,19 @@ function animate() {
       if (health <= 0) endGame();
     }
     if (o.position.z > 12) { scene.remove(o); obstacles.splice(i, 1); }
+  }
+
+  for (let i = fuels.length - 1; i >= 0; i--) {
+    const f = fuels[i];
+    f.position.z += baseSpeed * 2.2;
+    f.rotation.y += 0.05;
+    if (Math.abs(f.position.z) < 1.8 && Math.abs(f.position.x - playerX) < 1.6) {
+      fuel = Math.min(100, fuel + 30);
+      sfx.fuel();
+      scene.remove(f);
+      fuels.splice(i, 1);
+    }
+    if (f.position.z > 12) { scene.remove(f); fuels.splice(i, 1); }
   }
 
   if (latched.length >= 5 || Math.abs(tilt) > 0.6) endGame();
