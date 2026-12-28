@@ -37,6 +37,7 @@ export class NightShift {
   private h = 1;
   private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 0, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1, aim: 0 };
   private sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
+  private props: Partial<Record<"ground" | "tree" | "fern" | "vine", HTMLImageElement>> = {};
   private gun: Gun = "pistol";
   private rateMul = 1;
   private flash = 0;
@@ -196,22 +197,6 @@ export class NightShift {
     this.canvas.width = Math.round(this.w * dpr);
     this.canvas.height = Math.round(this.h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.player.x = Math.min(this.w - 20, Math.max(20, this.player.x || this.w / 2));
-    this.player.y = Math.min(this.h - 20, Math.max(20, this.player.y || this.h / 2));
-    this.seedGround();
-  }
-
-  private seedGround() {
-    const count = Math.floor((this.w * this.h) / 14000);
-    this.specks = [];
-    for (let i = 0; i < count; i++) {
-      this.specks.push({
-        x: Math.random() * this.w,
-        y: Math.random() * this.h,
-        s: 2 + Math.random() * 8,
-        k: Math.random(),
-      });
-    }
   }
 
   private frame = (now: number) => {
@@ -246,8 +231,8 @@ export class NightShift {
       this.walk += (p.speed * mag * dt) / 22;
     }
     this.flash = Math.max(0, this.flash - dt);
-    p.x = Math.min(this.w - 18, Math.max(18, p.x + mx * p.speed * dt));
-    p.y = Math.min(this.h - 18, Math.max(18, p.y + my * p.speed * dt));
+    p.x += mx * p.speed * dt;
+    p.y += my * p.speed * dt;
     p.hurt = Math.max(0, p.hurt - dt);
     this.time += dt;
     this.fireT -= dt;
@@ -261,8 +246,15 @@ export class NightShift {
       const dx = p.x - enemy.x;
       const dy = p.y - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
-      enemy.x += (dx / dist) * enemy.speed * dt;
-      enemy.y += (dy / dist) * enemy.speed * dt;
+      const hunting = dist < (enemy.kind === "bat" ? 340 : 230);
+      if (hunting) {
+        enemy.x += (dx / dist) * enemy.speed * dt;
+        enemy.y += (dy / dist) * enemy.speed * dt;
+      } else {
+        const roam = enemy.gait * 0.37 + enemy.r;
+        enemy.x += Math.cos(roam) * enemy.speed * 0.42 * dt;
+        enemy.y += Math.sin(roam * 0.8) * enemy.speed * 0.42 * dt;
+      }
       if (enemy.kind === "bat") {
         enemy.gait += dt * 10.5;
         const sway = Math.sin(enemy.gait * 0.42) * enemy.speed * 0.45 * dt;
@@ -286,7 +278,7 @@ export class NightShift {
       bullet.y += bullet.vy * dt;
       bullet.life -= dt;
     }
-    this.bullets = this.bullets.filter((bullet) => bullet.life > 0 && bullet.x > -20 && bullet.y > -20 && bullet.x < this.w + 20 && bullet.y < this.h + 20);
+    this.bullets = this.bullets.filter((bullet) => bullet.life > 0 && Math.hypot(bullet.x - p.x, bullet.y - p.y) < 760);
     for (const bullet of this.bullets) {
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
@@ -299,7 +291,8 @@ export class NightShift {
         }
       }
     }
-    this.enemies = this.enemies.filter((enemy) => enemy.hp > 0);
+    const far = Math.max(this.w, this.h) * 1.35;
+    this.enemies = this.enemies.filter((enemy) => enemy.hp > 0 && Math.hypot(enemy.x - p.x, enemy.y - p.y) < far);
     for (const gem of this.gems) {
       const dx = p.x - gem.x;
       const dy = p.y - gem.y;
@@ -361,9 +354,10 @@ export class NightShift {
 
   private spawn(force?: Kind) {
     if (this.enemies.length >= this.crowd()) return;
-    const edge = Math.floor(Math.random() * 4);
-    const x = edge === 0 ? -20 : edge === 1 ? this.w + 20 : Math.random() * this.w;
-    const y = edge === 2 ? -20 : edge === 3 ? this.h + 20 : Math.random() * this.h;
+    const ang = Math.random() * Math.PI * 2;
+    const reach = Math.max(this.w, this.h) * (0.18 + Math.random() * 0.45);
+    const x = this.player.x + Math.cos(ang) * reach;
+    const y = this.player.y + Math.sin(ang) * reach;
     const elite = this.time > 35 && Math.random() < 0.18;
     const dart = this.time > 18 && Math.random() < 0.28;
     const kind: Kind = force ?? (elite ? "boar" : dart ? "bat" : "wolf");
@@ -385,6 +379,89 @@ export class NightShift {
       const img = new Image();
       img.src = `/night/${name}.png`;
       this.sprites[name] = img;
+    }
+    for (const name of ["ground", "tree", "fern", "vine"] as const) {
+      const img = new Image();
+      img.src = name === "ground" ? "/night/ground.jpg" : `/night/${name}.png`;
+      this.props[name] = img;
+    }
+  }
+
+  private sx(x: number) {
+    return x - this.player.x + this.w / 2;
+  }
+
+  private sy(y: number) {
+    return y - this.player.y + this.h / 2;
+  }
+
+  private hash(ix: number, iy: number) {
+    const n = Math.sin(ix * 127.1 + iy * 311.7) * 43758.5453;
+    return n - Math.floor(n);
+  }
+
+  private drawProp(name: "tree" | "fern" | "vine", x: number, y: number, height: number) {
+    const img = this.props[name];
+    if (!img?.complete || !img.naturalWidth) return;
+    const width = height * (img.naturalWidth / img.naturalHeight);
+    this.ctx.drawImage(img, x - width / 2, y - height, width, height);
+  }
+
+  private drawJungle() {
+    const ctx = this.ctx;
+    const p = this.player;
+    ctx.fillStyle = "#101a12";
+    ctx.fillRect(0, 0, this.w, this.h);
+    const ground = this.props.ground;
+    const tile = 280;
+    if (ground?.complete && ground.naturalWidth) {
+      const x0 = Math.floor((p.x - this.w / 2) / tile) * tile;
+      const y0 = Math.floor((p.y - this.h / 2) / tile) * tile;
+      for (let gx = x0; gx < p.x + this.w / 2 + tile; gx += tile) {
+        for (let gy = y0; gy < p.y + this.h / 2 + tile; gy += tile) {
+          ctx.drawImage(ground, this.sx(gx), this.sy(gy), tile + 1, tile + 1);
+        }
+      }
+    }
+    ctx.fillStyle = "rgba(8, 18, 10, 0.34)";
+    ctx.fillRect(0, 0, this.w, this.h);
+  }
+
+  private drawPlants(inFront: boolean) {
+    const cell = 200;
+    const p = this.player;
+    const s = this.scale();
+    const x0 = Math.floor((p.x - this.w / 2 - cell) / cell);
+    const y0 = Math.floor((p.y - this.h / 2 - cell) / cell);
+    const x1 = Math.floor((p.x + this.w / 2 + cell) / cell);
+    const y1 = Math.floor((p.y + this.h / 2 + cell) / cell);
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        const n = this.hash(ix, iy);
+        const wx = ix * cell + this.hash(ix + 4, iy) * cell;
+        const wy = iy * cell + this.hash(ix, iy + 8) * cell;
+        if ((wy >= p.y) !== inFront) continue;
+        const px = this.sx(wx);
+        const py = this.sy(wy);
+        if (n > 0.8) this.drawProp("tree", px, py, 168 * s);
+        else if (n > 0.64) this.drawProp("fern", px, py + 8, 58 * s);
+      }
+    }
+  }
+
+  private drawVines() {
+    const vine = this.props.vine;
+    if (!vine?.complete || !vine.naturalWidth) return;
+    const gap = 160;
+    const s = this.scale();
+    const start = Math.floor((this.player.x - this.w) / gap) - 1;
+    const end = Math.floor((this.player.x + this.w) / gap) + 1;
+    for (let i = start; i <= end; i++) {
+      if (this.hash(i, 2) < 0.55) continue;
+      const x = this.sx(i * gap);
+      const height = (150 + this.hash(i, 11) * 90) * s;
+      const width = height * (vine.naturalWidth / vine.naturalHeight);
+      this.ctx.drawImage(vine, x, -8, width, height);
     }
   }
 
@@ -418,6 +495,8 @@ export class NightShift {
     const flying = enemy.kind === "bat";
     const size = (enemy.kind === "boar" ? 62 : flying ? 46 : 54) * s;
     const flip = this.player.x > enemy.x;
+    const ex = this.sx(enemy.x);
+    const ey = this.sy(enemy.y);
     const wave = Math.sin(enemy.gait);
     const blend = (wave + 1) / 2;
     const lift = flying ? 0.65 : wave * wave;
@@ -430,17 +509,17 @@ export class NightShift {
     ctx.globalAlpha = alpha * (flying ? 0.35 : 0.45);
     ctx.fillStyle = "#000";
     ctx.beginPath();
-    ctx.ellipse(enemy.x, enemy.y + size * 0.42, size * (flying ? 0.34 : 0.3 + (1 - lift) * 0.08), 3.2 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey + size * 0.42, size * (flying ? 0.34 : 0.3 + (1 - lift) * 0.08), 3.2 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    const y = enemy.y - bob;
-    const drewA = this.paint(enemy.kind, enemy.x, y, size, flip, rot, alpha * (1 - blend), sy, sx);
-    const drewB = this.paint(alt, enemy.x, y, size, flip, rot, alpha * blend, sy, sx);
+    const y = ey - bob;
+    const drewA = this.paint(enemy.kind, ex, y, size, flip, rot, alpha * (1 - blend), sy, sx);
+    const drewB = this.paint(alt, ex, y, size, flip, rot, alpha * blend, sy, sx);
     if (!drewA && !drewB) {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = enemy.tint;
       ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
+      ctx.arc(ex, ey, enemy.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -448,7 +527,7 @@ export class NightShift {
       ctx.globalAlpha = alpha * 0.35;
       ctx.fillStyle = "#6d6458";
       ctx.beginPath();
-      ctx.ellipse(enemy.x + (flip ? 8 : -8) * s, enemy.y + size * 0.4, 7 * s, 2.2 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex + (flip ? 8 : -8) * s, ey + size * 0.4, 7 * s, 2.2 * s, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
     }
@@ -499,47 +578,10 @@ export class NightShift {
     const ctx = this.ctx;
     const p = this.player;
     ctx.clearRect(0, 0, this.w, this.h);
-    ctx.fillStyle = "#100c18";
-    ctx.fillRect(0, 0, this.w, this.h);
-    ctx.strokeStyle = "rgba(255,255,255,0.035)";
-    ctx.lineWidth = 1;
-    for (let x = 0; x < this.w; x += 56) {
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, this.h);
-      ctx.stroke();
-    }
-    for (let y = 0; y < this.h; y += 56) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(this.w, y);
-      ctx.stroke();
-    }
-    const moonX = this.w - 46;
-    const moonY = 64;
-    ctx.fillStyle = "rgba(244,236,214,0.92)";
-    ctx.beginPath();
-    ctx.arc(moonX, moonY, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#100c18";
-    ctx.beginPath();
-    ctx.arc(moonX + 7, moonY - 3, 13, 0, Math.PI * 2);
-    ctx.fill();
-    for (const speck of this.specks) {
-      ctx.fillStyle = speck.k > 0.5 ? "rgba(86,74,58,0.55)" : "rgba(42,58,40,0.45)";
-      ctx.beginPath();
-      ctx.ellipse(speck.x, speck.y, speck.s, speck.s * 0.45, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const light = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, 70);
-    light.addColorStop(0, "rgba(246,178,74,0.12)");
-    light.addColorStop(1, "rgba(246,178,74,0)");
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, 70, 0, Math.PI * 2);
-    ctx.fill();
-    const hx = p.x;
-    const hy = p.y - 24 * this.scale();
+    this.drawJungle();
+    this.drawPlants(false);
+    const hx = this.w / 2;
+    const hy = this.h / 2 - 24 * this.scale();
     const lamp = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
     lamp.addColorStop(0, "rgba(255,228,160,0.9)");
     lamp.addColorStop(1, "rgba(255,228,160,0)");
@@ -563,12 +605,14 @@ export class NightShift {
     ctx.fill();
     ctx.restore();
     for (const gem of this.gems) {
+      const gx = this.sx(gem.x);
+      const gy = this.sy(gem.y);
       ctx.fillStyle = "#f6b24a";
       ctx.beginPath();
-      ctx.moveTo(gem.x, gem.y - 5);
-      ctx.lineTo(gem.x + 4, gem.y);
-      ctx.lineTo(gem.x, gem.y + 5);
-      ctx.lineTo(gem.x - 4, gem.y);
+      ctx.moveTo(gx, gy - 5);
+      ctx.lineTo(gx + 4, gy);
+      ctx.lineTo(gx, gy + 5);
+      ctx.lineTo(gx - 4, gy);
       ctx.fill();
     }
     const ordered = [...this.enemies].sort((a, b) => a.y - b.y);
@@ -582,7 +626,7 @@ export class NightShift {
     for (const bullet of this.bullets) {
       ctx.fillStyle = "#ffe1a8";
       ctx.beginPath();
-      ctx.arc(bullet.x, bullet.y, 3.2, 0, Math.PI * 2);
+      ctx.arc(this.sx(bullet.x), this.sy(bullet.y), 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
@@ -591,29 +635,38 @@ export class NightShift {
     const s = this.scale();
     const hero = this.gun === "shotgun" ? "hero-shot" : "hero";
     const heroH = 78 * s;
+    const px = this.w / 2;
+    const py = this.h / 2;
     ctx.save();
     ctx.globalAlpha = 0.4;
     ctx.fillStyle = "#000";
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + heroH * 0.42, heroH * 0.22, 3 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + heroH * 0.42, heroH * 0.22, 3 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    if (!this.paint(hero, p.x, p.y - lift * 4 * s, heroH, p.face > 0, moving ? Math.sin(this.walk) * 0.06 : 0, p.hurt > 0 ? 0.55 : 1, 1 - (1 - lift) * 0.06, 1 + (1 - lift) * 0.04)) {
+    if (!this.paint(hero, px, py - lift * 4 * s, heroH, p.face > 0, moving ? Math.sin(this.walk) * 0.06 : 0, p.hurt > 0 ? 0.55 : 1, 1 - (1 - lift) * 0.06, 1 + (1 - lift) * 0.04)) {
       ctx.fillStyle = "#4a3424";
       ctx.beginPath();
-      ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+      ctx.arc(px, py, 16, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
     for (const enemy of ahead) drawOne(enemy);
     if (this.flash > 0) {
-      const fx = p.x + Math.cos(p.aim) * 34;
-      const fy = p.y - 10 + Math.sin(p.aim) * 34;
+      const fx = px + Math.cos(p.aim) * 34;
+      const fy = py - 10 + Math.sin(p.aim) * 34;
       ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.07})`;
       ctx.beginPath();
       ctx.arc(fx, fy, this.gun === "shotgun" ? 11 : 6, 0, Math.PI * 2);
       ctx.fill();
     }
+    this.drawPlants(true);
+    this.drawVines();
+    const shade = ctx.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.2, this.w / 2, this.h / 2, this.h * 0.72);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(1, "rgba(0,0,0,0.48)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, this.w, this.h);
     if (this.stick.on) {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
       ctx.beginPath();
@@ -625,8 +678,6 @@ export class NightShift {
       ctx.fill();
     }
   }
-
-  private specks: { x: number; y: number; s: number; k: number }[] = [];
 
   private prepAudio() {
     for (const name of ["pistol", "shotgun", "wolf", "bat", "boar", "death"]) {

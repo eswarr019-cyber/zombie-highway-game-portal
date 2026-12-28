@@ -96,7 +96,7 @@ export default function NightShiftPage() {
           >
             {hud?.gun === 'shotgun' ? 'Shotgun' : 'Pistol'}
           </button>
-          {!over && !offers ? <p className="absolute bottom-4 left-3 right-28 text-xs text-[#c8bfb2]">Drag to walk. Tap the gun to switch. It fires on its own.</p> : null}
+          {!over && !offers ? <p className="absolute bottom-4 left-3 right-28 text-xs text-[#c8bfb2]">Drag through the jungle. Tap the gun to switch. It hunts on its own.</p> : null}
       </div>
       {offers ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">

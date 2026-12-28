@@ -14,7 +14,7 @@ type Game = {
 };
 
 const FALLBACK: Game[] = [
-  { id: 'night-shift', title: 'Night Shift', description: 'Hold the lantern. It fires on its own. Drag to slip the dark.', status: 'Play now', image_url: '/covers/night-shift.jpg', playable: true, play_path: '/play/night-shift' },
+  { id: 'night-shift', title: 'Night Shift', description: 'Walk into the jungle and hunt what moves. The gun fires on its own.', status: 'Play now', image_url: '/covers/night-shift.jpg', playable: true, play_path: '/play/night-shift' },
   { id: 'ridge-climb', title: 'Ridge Climb', description: 'A 2D hill climb. Fuel, flips, and a garage you come back to.', status: 'Next', image_url: '/covers/ridge-climb.jpg', playable: false, play_path: null },
   { id: 'beat-lane', title: 'Beat Lane', description: 'One tap, on the beat. Miss it and the lane ends.', status: 'Next', image_url: '/covers/beat-lane.jpg', playable: false, play_path: null },
   { id: 'yard-line', title: 'Yard Line', description: 'Keep the path. Place lamps before the next wave crosses the yard.', status: 'Next', image_url: '/covers/yard-line.jpg', playable: false, play_path: null },
