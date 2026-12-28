@@ -18,6 +18,26 @@ export type NightHud = {
   reloading: boolean;
   phase: string;
   coins: number;
+  battery: number;
+  wide: boolean;
+  lamp: boolean;
+  kits: number;
+  flares: number;
+  wires: number;
+  muted: boolean;
+};
+
+export type ShiftReport = {
+  score: number;
+  kills: number;
+  seconds: number;
+  wolves: number;
+  bats: number;
+  boars: number;
+  accuracy: number;
+  streak: number;
+  closeCalls: number;
+  contract: string;
 };
 
 export type GunCard = { id: GunId; name: string; price: number; owned: boolean; trigger: "semi" | "auto"; detail: string };
@@ -27,7 +47,7 @@ export type Offer = { id: string; name: string; detail: string };
 
 type Kind = "wolf" | "bat" | "boar";
 type SpriteName = "hero" | "hero-step" | "hero-shot" | "hero-shot-step" | "hero-revolver" | "hero-rifle" | "hero-smg" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
-type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number; vx: number; vy: number; mood: "walk" | "wind" | "rush"; wind: number; rush: number; dx: number; dy: number };
+type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number; vx: number; vy: number; mood: "walk" | "wind" | "rush"; wind: number; rush: number; dx: number; dy: number; flash: number };
 type Cache = { x: number; y: number; life: number };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number; dmg: number; r: number; color: string };
 type Gem = { x: number; y: number; v: number };
@@ -106,6 +126,29 @@ export class NightShift {
   private coins: Coin[] = [];
   private vacuum = 0;
   private chosen: PlaceId | null = null;
+  private battery = 1;
+  private wide = false;
+  private lampOn = true;
+  private noise = 0;
+  private shake = 0;
+  private hold = 0;
+  private kits = 1;
+  private flareN = 1;
+  private wireN = 1;
+  private flares: { x: number; y: number; life: number }[] = [];
+  private wires: { x: number; y: number; life: number }[] = [];
+  private shells: { x: number; y: number; vx: number; vy: number; life: number }[] = [];
+  private shotsFired = 0;
+  private shotsHit = 0;
+  private byKind = { wolf: 0, bat: 0, boar: 0 };
+  private closeCalls = 0;
+  private streak = 0;
+  private bestStreak = 0;
+  private contract: "clear" | "fog" | "scarce" | "double" = "clear";
+  private upgrades = { reload: 0, beam: 0, boots: 0, traps: 0 };
+  private muted = false;
+  private stepAt = 0;
+  private audio: AudioContext | null = null;
   private caches: Cache[] = [];
   private cacheT = 10;
   private lastPhase = "Quiet";
@@ -135,7 +178,7 @@ export class NightShift {
     private hooks: {
       onHud: (hud: NightHud) => void;
       onPick: (offers: Offer[]) => void;
-      onOver: (result: { score: number; kills: number; seconds: number }) => void;
+      onOver: (result: ShiftReport) => void;
     },
   ) {
     const ctx = canvas.getContext("2d");
@@ -280,11 +323,88 @@ export class NightShift {
     this.push();
   }
 
+  toggleLamp() {
+    this.lampOn = !this.lampOn;
+    this.push();
+  }
+
+  toggleBeam() {
+    this.wide = !this.wide;
+    this.push();
+  }
+
+  toggleMute() {
+    this.muted = !this.muted;
+    localStorage.setItem("lantern-mute", this.muted ? "1" : "0");
+    this.push();
+  }
+
+  useKit() {
+    if (this.kits <= 0 || this.player.hp >= this.player.maxHp || this.mode !== "play") return;
+    this.kits -= 1;
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + 36);
+    this.blip(520, 0.12, "sine", 0.06);
+    this.push();
+  }
+
+  useFlare() {
+    if (this.flareN <= 0 || this.mode !== "play") return;
+    this.flareN -= 1;
+    const p = this.player;
+    this.flares.push({ x: p.x + Math.cos(p.aim) * 150, y: p.y + Math.sin(p.aim) * 150, life: 7 });
+    this.blip(740, 0.08, "triangle", 0.05);
+    this.push();
+  }
+
+  useWire() {
+    if (this.wireN <= 0 || this.mode !== "play") return;
+    this.wireN -= 1;
+    this.wires.push({ x: this.player.x, y: this.player.y + 16, life: 16 });
+    this.blip(220, 0.06, "square", 0.04);
+    this.push();
+  }
+
+  camp() {
+    return { ...this.upgrades, coins: this.purse };
+  }
+
+  buyCamp(id: "reload" | "beam" | "boots" | "traps") {
+    const cost = id === "reload" ? 50 : id === "traps" ? 60 : 80;
+    if (this.upgrades[id] >= 3 || this.purse < cost) return false;
+    this.purse -= cost;
+    this.upgrades[id] += 1;
+    if (id === "traps") {
+      this.wireN += 1;
+      this.flareN += 1;
+    }
+    localStorage.setItem("lantern-camp", JSON.stringify(this.upgrades));
+    this.savePurse();
+    this.push();
+    return true;
+  }
+
   private loadSave() {
     try {
       const raw = JSON.parse(localStorage.getItem("lantern-owned") || "[]") as GunId[];
       this.owned = new Set<GunId>(["pistol", ...raw.filter((id) => GUNS.some((gun) => gun.id === id))]);
       this.purse = Math.max(0, Number(localStorage.getItem("lantern-purse") || 0));
+      const camp = JSON.parse(localStorage.getItem("lantern-camp") || "{}") as Partial<typeof this.upgrades>;
+      this.upgrades = {
+        reload: Math.min(3, camp.reload || 0),
+        beam: Math.min(3, camp.beam || 0),
+        boots: Math.min(3, camp.boots || 0),
+        traps: Math.min(3, camp.traps || 0),
+      };
+      const contract = localStorage.getItem("lantern-contract");
+      if (contract === "fog" || contract === "scarce" || contract === "double" || contract === "clear") this.contract = contract;
+      this.muted = localStorage.getItem("lantern-mute") === "1";
+      this.flareN += this.upgrades.traps;
+      this.wireN += this.upgrades.traps;
+      if (this.contract === "scarce") {
+        (Object.keys(this.mag) as GunId[]).forEach((id) => {
+          this.mag[id] = Math.max(1, Math.ceil(this.mag[id] / 2));
+        });
+      }
     } catch {
       this.owned = new Set(["pistol"]);
     }
@@ -378,6 +498,11 @@ export class NightShift {
   };
 
   private simulate(dt: number) {
+    if (this.hold > 0) {
+      this.hold -= dt;
+      this.shake = Math.max(0, this.shake - dt * 18);
+      return;
+    }
     const p = this.player;
     let tx = 0;
     let ty = 0;
@@ -402,12 +527,39 @@ export class NightShift {
     else if (this.flow.x > 0.12) p.face = 1;
     if (moving > 0.12) {
       p.aim = Math.atan2(this.flow.y, this.flow.x);
+      if (this.firing) {
+        let best = 0.42;
+        let aim = p.aim;
+        for (const enemy of this.enemies) {
+          const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+          let gap = ang - p.aim;
+          while (gap > Math.PI) gap -= Math.PI * 2;
+          while (gap < -Math.PI) gap += Math.PI * 2;
+          if (Math.abs(gap) < best && Math.hypot(enemy.x - p.x, enemy.y - p.y) < 280) {
+            best = Math.abs(gap);
+            aim = ang;
+          }
+        }
+        p.aim += (aim - p.aim) * 0.35;
+      }
       this.walk += (p.speed * Math.min(1, moving) * dt) / 26;
+      this.stepAt -= dt;
+      if (this.stepAt <= 0) {
+        this.stepAt = 0.42;
+        const hard = this.place().id === "ruins" || this.place().id === "cave" || this.place().id === "village";
+        this.blip(hard ? 210 : 96, 0.045, "square", this.player.hurt > 0 ? 0.015 : 0.035);
+      }
     }
     this.flash = Math.max(0, this.flash - dt);
-    p.x += this.flow.x * p.speed * dt;
-    p.y += this.flow.y * p.speed * dt;
+    this.shake = Math.max(0, this.shake - dt * 16);
+    const pace = p.speed * (1 + this.upgrades.boots * 0.07) * (this.phase() === "Quiet" && this.noise < 0.2 ? 1.14 : 1);
+    p.x += this.flow.x * pace * dt;
+    p.y += this.flow.y * pace * dt;
     p.hurt = Math.max(0, p.hurt - dt);
+    this.noise = Math.max(0, this.noise - dt * 0.4);
+    const drain = this.lampOn ? dt * (this.wide ? 0.05 : 0.03) : 0;
+    const charge = this.lampOn ? (this.phase() === "Quiet" ? dt * 0.012 : 0) : dt * 0.09;
+    this.battery = Math.max(0, Math.min(1, this.battery - drain + charge));
     this.time += dt;
     this.fireT = Math.max(0, this.fireT - dt);
     const spec = this.gunSpec();
@@ -418,34 +570,50 @@ export class NightShift {
       if (this.reload <= 0) {
         this.reload = 0;
         const loaded = this.gunSpec();
-        this.mag[loaded.id] = loaded.mag;
+        const full = this.contract === "scarce" ? Math.max(1, Math.ceil(loaded.mag / 2)) : loaded.mag;
+        this.mag[loaded.id] = full;
+        this.blip(640, 0.05, "square", 0.05);
       }
     }
     const phase = this.phase();
     if (phase !== this.lastPhase) {
       this.lastPhase = phase;
-      if (phase === "Surge") {
-        this.spawn();
-        this.spawn();
-        this.spawn();
-      }
+      this.blip(phase === "Surge" ? 90 : 240, 0.18, "sawtooth", 0.04);
+      const pack = this.contract === "double" && phase === "Surge" ? 6 : 3;
+      if (phase === "Surge") for (let i = 0; i < pack; i++) this.spawn();
     }
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawn();
-      const pace = phase === "Surge" ? 0.42 : phase === "Hunt" ? 0.7 : phase === "Breath" ? 1.5 : 1;
+      const pace = phase === "Surge" ? 0.36 : phase === "Hunt" ? 0.68 : phase === "Quiet" ? 1.35 : 1.5;
       this.spawnT = Math.max(0.24, (1.15 - this.time / 90) * pace);
     }
     this.cacheT -= dt;
     if (this.cacheT <= 0) {
       this.dropCache();
-      this.cacheT = 16;
+      this.cacheT = phase === "Quiet" ? 9 : 16;
     }
     for (const enemy of this.enemies) {
-      const dx = p.x - enemy.x;
-      const dy = p.y - enemy.y;
+      enemy.flash = Math.max(0, enemy.flash - dt);
+      const pdx = p.x - enemy.x;
+      const pdy = p.y - enemy.y;
+      const pd = Math.hypot(pdx, pdy) || 1;
+      let ax = p.x;
+      let ay = p.y;
+      let best = pd;
+      for (const flare of this.flares) {
+        const away = Math.hypot(flare.x - enemy.x, flare.y - enemy.y);
+        if (away < best && away < 200) {
+          best = away;
+          ax = flare.x;
+          ay = flare.y;
+        }
+      }
+      const dx = ax - enemy.x;
+      const dy = ay - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const hunting = dist < (enemy.kind === "bat" ? 360 : 230);
+      const hear = this.noise > 0.25 ? 1.4 : this.phase() === "Quiet" ? 0.6 : 1;
+      const hunting = pd < (enemy.kind === "bat" ? 360 : 230) * hear;
       const flying = enemy.kind === "bat";
       if (enemy.mood === "rush") {
         enemy.rush -= dt;
@@ -470,6 +638,14 @@ export class NightShift {
       } else {
         let wishX = hunting ? dx / dist : Math.cos(enemy.gait * 0.21 + enemy.r);
         let wishY = hunting ? dy / dist : Math.sin(enemy.gait * 0.17 + enemy.r * 0.3);
+        if (this.phase() === "Hunt" && hunting && !this.inBeam(enemy.x, enemy.y)) {
+          const side = -wishY;
+          wishX += side * 0.85;
+          wishY += wishX * 0.2;
+          const len = Math.hypot(wishX, wishY) || 1;
+          wishX /= len;
+          wishY /= len;
+        }
         if (flying) {
           enemy.gait += dt * 7.4;
           const weave = Math.sin(enemy.gait * 0.31);
@@ -496,9 +672,12 @@ export class NightShift {
         }
       }
       const body = this.scale() * (enemy.kind === "boar" ? 20 : enemy.kind === "bat" ? 14 : 16);
-      if (dist < body && p.hurt <= 0) {
+      if (pd < body && p.hurt <= 0) {
         p.hp -= enemy.mood === "rush" ? 14 : enemy.elite ? 12 : 8;
         p.hurt = 0.45;
+        this.streak = 0;
+        this.shake = 6;
+        if (p.hp < 30) this.closeCalls += 1;
         if (p.hp <= 0) {
           this.finish();
           return;
@@ -511,14 +690,45 @@ export class NightShift {
       bullet.life -= dt;
     }
     this.bullets = this.bullets.filter((bullet) => bullet.life > 0 && Math.hypot(bullet.x - p.x, bullet.y - p.y) < 760);
+    for (const shell of this.shells) {
+      shell.x += shell.vx * dt;
+      shell.y += shell.vy * dt;
+      shell.vx *= 0.9;
+      shell.life -= dt;
+    }
+    this.shells = this.shells.filter((shell) => shell.life > 0).slice(-24);
+    for (const flare of this.flares) flare.life -= dt;
+    this.flares = this.flares.filter((flare) => flare.life > 0);
+    for (const wire of this.wires) {
+      wire.life -= dt;
+      for (const enemy of this.enemies) {
+        if (enemy.hp > 0 && Math.hypot(wire.x - enemy.x, wire.y - enemy.y) < 26) {
+          enemy.hp -= 7;
+          enemy.flash = 0.12;
+          wire.life = 0;
+          if (enemy.hp <= 0) this.drop(enemy);
+        }
+      }
+    }
+    this.wires = this.wires.filter((wire) => wire.life > 0);
     for (const bullet of this.bullets) {
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
         if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.r + 4) {
           enemy.hp -= bullet.dmg + p.damage;
+          enemy.flash = 0.12;
+          enemy.x += bullet.vx * 0.02;
+          enemy.y += bullet.vy * 0.02;
           bullet.life = 0;
-          this.cry(enemy.kind);
-          if (enemy.hp <= 0) this.drop(enemy);
+          this.shotsHit += 1;
+          if (enemy.hp <= 0) {
+            this.streak += 1;
+            this.bestStreak = Math.max(this.bestStreak, this.streak);
+            this.byKind[enemy.kind] += 1;
+            this.shake = Math.max(this.shake, 4);
+            this.hold = 0.03;
+            this.drop(enemy);
+          } else this.cry(enemy.kind);
           break;
         }
       }
@@ -582,7 +792,7 @@ export class NightShift {
     const spec = this.gunSpec();
     if (this.reload > 0) return;
     if (this.mag[spec.id] <= 0) {
-      this.reload = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever" ? 1.25 : 0.9;
+      this.reload = (spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever" ? 1.25 : 0.9) * (1 - this.upgrades.reload * 0.18);
       this.shotQueued = false;
       return;
     }
@@ -606,9 +816,24 @@ export class NightShift {
         color: spec.color,
       });
     }
+    this.shotsFired += 1;
+    this.noise = 1;
+    this.battery = Math.max(0, this.battery - 0.02);
+    this.shake = Math.max(this.shake, spec.id === "shotgun" ? 5 : 2);
+    this.shells.push({
+      x: p.x,
+      y: p.y,
+      vx: Math.cos(ang + 1.6) * 70,
+      vy: Math.sin(ang + 1.6) * 70,
+      life: 0.7,
+    });
     this.flash = 0.06;
     this.play(spec.id, spec.volume);
-    if (this.mag[spec.id] <= 0) this.reload = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever" ? 1.25 : 0.9;
+    if (this.mag[spec.id] <= 0) {
+      const slow = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever";
+      this.reload = (slow ? 1.25 : 0.9) * (1 - this.upgrades.reload * 0.18);
+      this.blip(880, 0.04, "square", 0.04);
+    }
   }
 
   private phase() {
@@ -656,6 +881,7 @@ export class NightShift {
       rush: 0,
       dx: 0,
       dy: 0,
+      flash: 0,
     });
   }
 
@@ -717,6 +943,30 @@ export class NightShift {
     }
     ctx.fillStyle = here.wash;
     ctx.fillRect(0, 0, this.w, this.h);
+  }
+
+  private drawMarks() {
+    const ctx = this.ctx;
+    const cell = 240;
+    const p = this.player;
+    const x0 = Math.floor((p.x - this.w) / cell);
+    const y0 = Math.floor((p.y - this.h) / cell);
+    const x1 = Math.floor((p.x + this.w) / cell);
+    const y1 = Math.floor((p.y + this.h) / cell);
+    ctx.lineWidth = 2;
+    for (let iy = y0; iy <= y1; iy++) {
+      for (let ix = x0; ix <= x1; ix++) {
+        const n = this.hash(ix, iy);
+        if (n < 0.84) continue;
+        const x = this.sx(ix * cell + this.hash(ix + 2, iy) * 90);
+        const y = this.sy(iy * cell + this.hash(ix, iy + 5) * 90);
+        ctx.strokeStyle = n > 0.93 ? "rgba(150,36,28,0.7)" : "rgba(214,206,176,0.45)";
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + 16 + n * 10, y + 4);
+        ctx.stroke();
+      }
+    }
   }
 
   private drawPlants(inFront: boolean) {
@@ -821,6 +1071,14 @@ export class NightShift {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
+    if (enemy.flash > 0) {
+      ctx.globalAlpha = enemy.flash * 4;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.ellipse(ex, y, size * 0.22, size * 0.28, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     if (!flying && lift < 0.12) {
       ctx.globalAlpha = alpha * 0.35;
       ctx.fillStyle = "#6d6458";
@@ -851,12 +1109,55 @@ export class NightShift {
       score: this.score(),
       kills: this.kills,
       seconds: Math.floor(this.time),
+      wolves: this.byKind.wolf,
+      bats: this.byKind.bat,
+      boars: this.byKind.boar,
+      accuracy: this.shotsFired ? Math.round((this.shotsHit / this.shotsFired) * 100) : 0,
+      streak: this.bestStreak,
+      closeCalls: this.closeCalls,
+      contract: this.contract,
     });
     this.push();
   }
 
   private score() {
-    return Math.floor(this.time) * 10 + this.kills * 5;
+    const base = Math.floor(this.time) * 10 + this.kills * 5;
+    const mul = this.contract === "double" ? 1.6 : this.contract === "scarce" ? 1.45 : this.contract === "fog" ? 1.35 : 1;
+    return Math.floor(base * mul);
+  }
+
+  private beamReach() {
+    const fog = this.contract === "fog" ? 0.68 : 1;
+    const wide = this.wide ? 0.72 : 1;
+    return (188 + this.player.magnet * 0.25) * (1 + this.upgrades.beam * 0.14) * fog * wide;
+  }
+
+  private inBeam(x: number, y: number) {
+    if (!this.lampOn || this.battery <= 0.02) return false;
+    const ang = Math.atan2(y - this.player.y, x - this.player.x);
+    let gap = ang - this.player.aim;
+    while (gap > Math.PI) gap -= Math.PI * 2;
+    while (gap < -Math.PI) gap += Math.PI * 2;
+    const half = this.wide ? 0.5 : 0.24;
+    return Math.hypot(x - this.player.x, y - this.player.y) < this.beamReach() && Math.abs(gap) < half;
+  }
+
+  private blip(freq: number, dur: number, type: OscillatorType, gain: number) {
+    if (this.muted) return;
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    if (!this.audio) this.audio = new Ctx();
+    const osc = this.audio.createOscillator();
+    const amp = this.audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    const now = this.audio.currentTime;
+    amp.gain.setValueAtTime(this.player.hurt > 0 ? gain * 0.35 : gain, now);
+    amp.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(amp);
+    amp.connect(this.audio.destination);
+    osc.start();
+    osc.stop(now + dur);
   }
 
   private push() {
@@ -878,6 +1179,13 @@ export class NightShift {
       reloading: this.reload > 0,
       phase: this.phase(),
       coins: this.purse,
+      battery: this.battery,
+      wide: this.wide,
+      lamp: this.lampOn && this.battery > 0.02,
+      kits: this.kits,
+      flares: this.flareN,
+      wires: this.wireN,
+      muted: this.muted,
     });
   }
 
@@ -886,6 +1194,7 @@ export class NightShift {
     const p = this.player;
     ctx.clearRect(0, 0, this.w, this.h);
     this.drawJungle();
+    this.drawMarks();
     this.drawPlants(false);
     for (const gem of this.gems) {
       const gx = this.sx(gem.x);
@@ -964,6 +1273,7 @@ export class NightShift {
     this.drawPlants(true);
     this.drawVines();
     this.darkness();
+    this.drawPings();
     this.drawEyes();
     this.drawCaches();
     this.drawShots();
@@ -983,50 +1293,108 @@ export class NightShift {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.globalCompositeOperation = "source-over";
     g.clearRect(0, 0, this.w, this.h);
-    g.fillStyle = "rgba(0,0,0,0.97)";
+    const dim = this.contract === "fog" ? 0.94 : 0.86;
+    g.fillStyle = `rgba(0,0,0,${dim})`;
     g.fillRect(0, 0, this.w, this.h);
     g.globalCompositeOperation = "destination-out";
     const s = this.scale();
-    const hx = this.w / 2;
-    const hy = this.h / 2 - 18 * s;
-    const reach = 188 + this.player.magnet * 0.25;
+    const hx = this.w / 2 + (Math.random() - 0.5) * this.shake;
+    const hy = this.h / 2 - 18 * s + (Math.random() - 0.5) * this.shake;
+    const reach = this.beamReach();
+    const lit = this.lampOn && this.battery > 0.02 && !(this.battery < 0.18 && Math.sin(this.time * 46) > 0.35);
     g.save();
     g.translate(hx, hy);
-    g.rotate(this.player.aim);
-    const beam = g.createLinearGradient(0, 0, reach, 0);
-    beam.addColorStop(0, "rgba(0,0,0,1)");
-    beam.addColorStop(0.62, "rgba(0,0,0,0.8)");
-    beam.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = beam;
-    g.beginPath();
-    g.moveTo(-8, 0);
-    g.lineTo(reach, -reach * 0.2);
-    g.lineTo(reach, reach * 0.2);
-    g.closePath();
-    g.fill();
-    const pool = g.createRadialGradient(0, 22 * s, 8, 0, 24 * s, 62 * s);
+    if (lit) {
+      g.rotate(this.player.aim);
+      const beam = g.createLinearGradient(0, 0, reach, 0);
+      beam.addColorStop(0, "rgba(0,0,0,1)");
+      beam.addColorStop(0.55, "rgba(0,0,0,0.72)");
+      beam.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = beam;
+      const spread = this.wide ? 0.38 : 0.18;
+      g.beginPath();
+      g.moveTo(-8, 0);
+      g.lineTo(reach, -reach * spread);
+      g.lineTo(reach, reach * spread);
+      g.closePath();
+      g.fill();
+    }
+    const pool = g.createRadialGradient(0, 22 * s, 8, 0, 24 * s, (lit ? 70 : 36) * s);
     pool.addColorStop(0, "rgba(0,0,0,1)");
     pool.addColorStop(1, "rgba(0,0,0,0)");
     g.fillStyle = pool;
     g.beginPath();
-    g.arc(0, 24 * s, 62 * s, 0, Math.PI * 2);
+    g.arc(0, 24 * s, (lit ? 70 : 36) * s, 0, Math.PI * 2);
     g.fill();
     g.restore();
+    for (const flare of this.flares) {
+      const fx = this.sx(flare.x);
+      const fy = this.sy(flare.y);
+      const hole = g.createRadialGradient(fx, fy, 4, fx, fy, 90);
+      hole.addColorStop(0, "rgba(0,0,0,1)");
+      hole.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = hole;
+      g.beginPath();
+      g.arc(fx, fy, 90, 0, Math.PI * 2);
+      g.fill();
+    }
     this.ctx.drawImage(this.shade, 0, 0, this.w, this.h);
-    this.ctx.save();
-    this.ctx.translate(hx, hy);
-    this.ctx.rotate(this.player.aim);
-    const warm = this.ctx.createLinearGradient(0, 0, reach, 0);
-    warm.addColorStop(0, "rgba(255,210,120,0.28)");
-    warm.addColorStop(1, "rgba(255,210,120,0)");
-    this.ctx.fillStyle = warm;
-    this.ctx.beginPath();
-    this.ctx.moveTo(0, 0);
-    this.ctx.lineTo(reach, -reach * 0.18);
-    this.ctx.lineTo(reach, reach * 0.18);
-    this.ctx.closePath();
-    this.ctx.fill();
-    this.ctx.restore();
+    if (lit) {
+      this.ctx.save();
+      this.ctx.translate(hx, hy);
+      this.ctx.rotate(this.player.aim);
+      const warm = this.ctx.createLinearGradient(0, 0, reach, 0);
+      warm.addColorStop(0, "rgba(255,210,120,0.28)");
+      warm.addColorStop(1, "rgba(255,210,120,0)");
+      this.ctx.fillStyle = warm;
+      const spread = this.wide ? 0.34 : 0.16;
+      this.ctx.beginPath();
+      this.ctx.moveTo(0, 0);
+      this.ctx.lineTo(reach, -reach * spread);
+      this.ctx.lineTo(reach, reach * spread);
+      this.ctx.closePath();
+      this.ctx.fill();
+      this.ctx.restore();
+      for (let i = 0; i < 10; i++) {
+        const t = (this.time * 0.35 + i * 0.17) % 1;
+        const sway = Math.sin(this.time * 3 + i) * reach * 0.08;
+        const x = hx + Math.cos(this.player.aim) * reach * t + Math.cos(this.player.aim + 1.57) * sway;
+        const y = hy + Math.sin(this.player.aim) * reach * t + Math.sin(this.player.aim + 1.57) * sway;
+        this.ctx.fillStyle = `rgba(255,220,160,${0.25 * (1 - t)})`;
+        this.ctx.fillRect(x, y, 1.6, 1.6);
+      }
+    }
+  }
+
+  private drawPings() {
+    const ctx = this.ctx;
+    const p = this.player;
+    ctx.strokeStyle = "rgba(255,255,255,0.08)";
+    ctx.beginPath();
+    ctx.arc(this.w / 2, this.h / 2, 78, 0, Math.PI * 2);
+    ctx.stroke();
+    for (const shell of this.shells) {
+      ctx.fillStyle = "#c7b48a";
+      ctx.fillRect(this.sx(shell.x), this.sy(shell.y), 3, 2);
+    }
+    for (const wire of this.wires) {
+      ctx.strokeStyle = "rgba(125,206,160,0.8)";
+      ctx.beginPath();
+      ctx.arc(this.sx(wire.x), this.sy(wire.y), 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (const enemy of this.enemies) {
+      const ex = this.sx(enemy.x);
+      const ey = this.sy(enemy.y);
+      if (ex > 8 && ey > 8 && ex < this.w - 8 && ey < this.h - 8) continue;
+      const ang = Math.atan2(enemy.y - p.y, enemy.x - p.x);
+      const x = this.w / 2 + Math.cos(ang) * Math.min(this.w, this.h) * 0.42;
+      const y = this.h / 2 + Math.sin(ang) * Math.min(this.w, this.h) * 0.36;
+      ctx.fillStyle = enemy.mood === "wind" ? "#ff4b32" : "#ffe36b";
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   private drawEyes() {
@@ -1113,6 +1481,7 @@ export class NightShift {
   }
 
   private play(name: string, volume: number) {
+    if (this.muted) return;
     const list = this.voices[name];
     if (!list?.[0]) return;
     let node = list.find((item) => item.paused || item.ended);

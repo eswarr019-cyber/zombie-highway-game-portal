@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { NightShift, type GroundCard, type GunCard, type NightHud, type Offer } from './engine';
+import { NightShift, type GroundCard, type GunCard, type NightHud, type Offer, type ShiftReport } from './engine';
 
 function WalkStick({ onMove }: { onMove: (x: number, y: number) => void }) {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -59,7 +59,7 @@ export default function NightShiftPage() {
   const [paused, setPaused] = useState(false);
   const [best, setBest] = useState(0);
   const [run, setRun] = useState(0);
-  const [over, setOver] = useState<{ score: number; kills: number; seconds: number } | null>(null);
+  const [over, setOver] = useState<ShiftReport | null>(null);
   const [shop, setShop] = useState<GunCard[] | null>(null);
   const [grounds, setGrounds] = useState<GroundCard[] | null>(null);
 
@@ -114,7 +114,7 @@ export default function NightShiftPage() {
           <div className="rounded-xl bg-black/55 px-3 py-2">
             <p className="text-3xl leading-none font-black">{minutes}</p>
             <p className="text-[11px] text-[#c8bfb2]">{hud?.phase ?? 'Quiet'} · {hud?.place ?? 'Black Jungle'}</p>
-            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · {hud?.coins ?? 0} coins</p>
+            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · {hud?.coins ?? 0} coins · {Math.round((hud?.battery ?? 1) * 100)}% lamp</p>
             <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
               <div className="h-full bg-[#e85d4c]" style={{ width: `${Math.round(((hud?.hp ?? 0) / (hud?.maxHp || 1)) * 100)}%` }} />
             </div>
@@ -148,9 +148,29 @@ export default function NightShiftPage() {
           </div>
         </div>
           <WalkStick onMove={(x, y) => gameRef.current?.nudge(x, y)} />
+          <div className="pointer-events-auto absolute right-2 bottom-44 flex max-w-[11rem] flex-wrap justify-end gap-1">
+            {(
+              [
+                ['Lamp', () => gameRef.current?.toggleLamp(), hud?.lamp ? 'On' : 'Off'],
+                [hud?.wide ? 'Wide' : 'Focus', () => gameRef.current?.toggleBeam(), ''],
+                ['Kit', () => gameRef.current?.useKit(), String(hud?.kits ?? 0)],
+                ['Flare', () => gameRef.current?.useFlare(), String(hud?.flares ?? 0)],
+                ['Wire', () => gameRef.current?.useWire(), String(hud?.wires ?? 0)],
+                [hud?.muted ? 'Muted' : 'Sound', () => gameRef.current?.toggleMute(), ''],
+              ] as const
+            ).map(([label, run, extra]) => (
+              <button key={label} type="button" className="h-8 rounded-full bg-black/70 px-2 text-[11px] font-semibold" onClick={run}>
+                {label}{extra ? ` ${extra}` : ''}
+              </button>
+            ))}
+          </div>
+          <div
+            className="pointer-events-none absolute right-3 bottom-24 h-16 w-16 rounded-full p-[3px]"
+            style={{ background: `conic-gradient(#fff ${Math.round(((hud?.ammo ?? 0) / (hud?.mag || 1)) * 100)}%, rgba(255,255,255,0.18) 0)` }}
+          >
           <button
             type="button"
-            className="pointer-events-auto absolute right-3 bottom-24 h-16 w-16 touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
+            className="pointer-events-auto h-full w-full touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
             onPointerDown={(event) => {
               event.preventDefault();
               gameRef.current?.setFiring(true);
@@ -161,6 +181,7 @@ export default function NightShiftPage() {
           >
             Fire
           </button>
+          </div>
           <button
             type="button"
             className="pointer-events-auto absolute bottom-8 left-1/2 h-14 -translate-x-1/2 touch-none rounded-full bg-[#7dcea0] px-5 text-sm font-semibold text-[#102018]"
@@ -257,9 +278,11 @@ export default function NightShiftPage() {
           <section className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#17131f] p-5 text-center">
             <p className="text-xs tracking-[0.18em] text-[#f6b24a]">SHIFT OVER</p>
             <h2 className="text-5xl font-black">{over.score}</h2>
-            <p className="text-sm text-[#c8bfb2]">{over.seconds}s · {over.kills} cleared · best {Math.max(best, over.score)}</p>
-            <button type="button" className="mt-4 h-12 w-full rounded-xl bg-[#f6b24a] font-semibold text-[#1b140c]" onClick={() => { setOver(null); setOffers(null); setPaused(false); setRun((value) => value + 1); }}>
-              Again
+            <p className="text-sm text-[#c8bfb2]">{over.seconds}s · {over.kills} cleared · {over.accuracy}% hits · best {Math.max(best, over.score)}</p>
+            <p className="mt-2 text-xs text-[#c8bfb2]">Wolves {over.wolves} · Bats {over.bats} · Boars {over.boars}</p>
+            <p className="text-xs text-[#c8bfb2]">Streak {over.streak} · Close calls {over.closeCalls} · {over.contract}</p>
+            <button type="button" className="mt-4 h-12 w-full rounded-xl bg-[#f6b24a] font-semibold text-[#1b140c]" onClick={() => { setOver(null); setOffers(null); setPaused(false); setShop(null); setRun((value) => value + 1); }}>
+              Retry
             </button>
             <button type="button" className="mt-2 h-12 w-full rounded-xl border border-white/10 font-semibold" onClick={() => router.push('/dashboard')}>
               Back

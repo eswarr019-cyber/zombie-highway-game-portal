@@ -24,6 +24,7 @@ const FALLBACK: Game[] = [
 export default function Dashboard() {
   const [user, setUser] = useState<{ email: string; name: string } | null>(null);
   const [games, setGames] = useState<Game[]>(FALLBACK);
+  const [contract, setContract] = useState('clear');
   const router = useRouter();
 
   useEffect(() => {
@@ -33,6 +34,7 @@ export default function Dashboard() {
       return;
     }
     setUser(JSON.parse(stored));
+    setContract(localStorage.getItem('lantern-contract') || 'clear');
 
     fetch('/api/games')
       .then((res) => res.json())
@@ -67,7 +69,27 @@ export default function Dashboard() {
 
       <main className="max-w-5xl mx-auto px-3 sm:px-4 py-6">
         <h2 className="text-2xl sm:text-3xl font-bold mb-1">Your runs</h2>
-        <p className="text-[#c8bfb2] text-sm mb-6">Five phone games. Night Shift is ready. The rest are next.</p>
+        <p className="text-[#c8bfb2] text-sm mb-3">Five phone games. Night Shift is ready. The rest are next.</p>
+        <div className="mb-6 flex flex-wrap gap-1">
+          {[
+            ['clear', 'Clear'],
+            ['fog', 'Foggy'],
+            ['scarce', 'Scarce ammo'],
+            ['double', 'Double surge'],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={contract === id ? 'h-8 rounded-full bg-[#f6b24a] px-3 text-xs font-semibold text-[#1b140c]' : 'h-8 rounded-full bg-white/10 px-3 text-xs'}
+              onClick={() => {
+                localStorage.setItem('lantern-contract', id);
+                setContract(id);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {games.map((game) => (
             <div key={game.id} className="bg-[#17131f] border border-white/10 rounded-2xl overflow-hidden">
