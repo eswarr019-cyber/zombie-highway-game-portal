@@ -9,7 +9,9 @@ const pool = new Pool({
 export async function GET() {
   try {
     const result = await pool.query(
-      'SELECT id, title, description, status, image_url, playable, play_path FROM games ORDER BY sort_order'
+      `SELECT id, title, description, status, image_url, playable, play_path,
+              engine_sound_url, gun_sound_url, shotgun_sound_url
+       FROM games ORDER BY sort_order`
     );
     return NextResponse.json(result.rows);
   } catch (error) {
