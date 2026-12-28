@@ -828,11 +828,11 @@ export class NightShift {
       life: 0.7,
     });
     this.flash = 0.06;
-    this.play(spec.id, spec.volume);
+    this.bang(spec.id);
     if (this.mag[spec.id] <= 0) {
       const slow = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever";
       this.reload = (slow ? 1.25 : 0.9) * (1 - this.upgrades.reload * 0.18);
-      this.blip(880, 0.04, "square", 0.04);
+      this.rack();
     }
   }
 
@@ -1140,6 +1140,94 @@ export class NightShift {
     while (gap < -Math.PI) gap += Math.PI * 2;
     const half = this.wide ? 0.5 : 0.24;
     return Math.hypot(x - this.player.x, y - this.player.y) < this.beamReach() && Math.abs(gap) < half;
+  }
+
+  private noiseBuf: AudioBuffer | null = null;
+  private bus: GainNode | null = null;
+
+  private master() {
+    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return null;
+    if (!this.audio) this.audio = new Ctx();
+    if (this.audio.state === "suspended") void this.audio.resume();
+    if (!this.noiseBuf) {
+      this.noiseBuf = this.audio.createBuffer(1, this.audio.sampleRate, this.audio.sampleRate);
+      const data = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    }
+    if (!this.bus) {
+      const comp = this.audio.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.knee.value = 4;
+      comp.ratio.value = 3.2;
+      comp.attack.value = 0.002;
+      comp.release.value = 0.09;
+      this.bus = this.audio.createGain();
+      this.bus.gain.value = 0.9;
+      this.bus.connect(comp);
+      comp.connect(this.audio.destination);
+    }
+    return this.audio;
+  }
+
+  private burst(freq: number, q: number, type: BiquadFilterType, gain: number, decay: number, delay = 0) {
+    const ctx = this.audio;
+    if (!ctx || !this.noiseBuf || !this.bus) return;
+    const now = ctx.currentTime + delay;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(0.0001, now);
+    amp.gain.exponentialRampToValueAtTime(gain, now + 0.003);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + decay);
+    src.connect(filter);
+    filter.connect(amp);
+    amp.connect(this.bus);
+    src.start(now);
+    src.stop(now + decay + 0.02);
+  }
+
+  private bang(id: GunId) {
+    if (this.muted || !this.master()) return;
+    const shot = {
+      pistol: { body: 150, drop: 48, boom: 0.55, crack: 2400, bite: 0.62, snap: 0.22, tail: 0.14, sub: 0.4 },
+      revolver: { body: 105, drop: 36, boom: 0.9, crack: 1300, bite: 0.55, snap: 0.08, tail: 0.32, sub: 0.8 },
+      shotgun: { body: 78, drop: 30, boom: 1, crack: 700, bite: 0.8, snap: 0.04, tail: 0.4, sub: 1 },
+      carbine: { body: 170, drop: 58, boom: 0.48, crack: 2900, bite: 0.7, snap: 0.5, tail: 0.12, sub: 0.32 },
+      rifle: { body: 160, drop: 46, boom: 0.62, crack: 3600, bite: 0.5, snap: 0.85, tail: 0.16, sub: 0.42 },
+      lever: { body: 98, drop: 34, boom: 0.82, crack: 1100, bite: 0.5, snap: 0.1, tail: 0.3, sub: 0.78 },
+      smg: { body: 190, drop: 80, boom: 0.28, crack: 2600, bite: 0.48, snap: 0.16, tail: 0.07, sub: 0.16 },
+    }[id];
+    this.burst(shot.body, 0.6, "lowpass", shot.sub, shot.tail);
+    this.burst(shot.crack, 0.7, "bandpass", shot.bite, Math.max(0.05, shot.tail * 0.45));
+    this.burst(4800, 0.4, "highpass", shot.snap, 0.035);
+    const ctx = this.audio;
+    if (!ctx || !this.bus) return;
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    const now = ctx.currentTime;
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(shot.body, now);
+    osc.frequency.exponentialRampToValueAtTime(shot.drop, now + shot.tail * 0.8);
+    amp.gain.setValueAtTime(shot.boom * (this.player.hurt > 0 ? 0.4 : 1), now);
+    amp.gain.exponentialRampToValueAtTime(0.0001, now + shot.tail);
+    osc.connect(amp);
+    amp.connect(this.bus);
+    osc.start(now);
+    osc.stop(now + shot.tail + 0.02);
+    if (id === "revolver" || id === "lever") this.burst(1600, 6, "bandpass", 0.22, 0.02, 0.01);
+    if (id === "shotgun") this.rack(0.42);
+    if (id === "pistol" || id === "carbine" || id === "smg") this.burst(2100, 5, "highpass", 0.12, 0.018, 0.03);
+  }
+
+  private rack(delay = 0) {
+    if (this.muted || !this.master()) return;
+    this.burst(2400, 7, "highpass", 0.2, 0.02, delay);
+    this.burst(700, 3, "bandpass", 0.16, 0.04, delay + 0.07);
   }
 
   private blip(freq: number, dur: number, type: OscillatorType, gain: number) {
@@ -1467,6 +1555,8 @@ export class NightShift {
   }
 
   private arm() {
+    const ctx = this.master();
+    if (ctx?.state === "suspended") void ctx.resume();
     if (this.armed) return;
     this.armed = true;
     for (const list of Object.values(this.voices)) {
