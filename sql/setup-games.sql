@@ -21,12 +21,25 @@ CREATE TABLE IF NOT EXISTS game_assets (
   PRIMARY KEY (game_id, kind)
 );
 
-INSERT INTO games (id, title, description, status, image_url, playable, play_path, sort_order, engine_sound_url, gun_sound_url, shotgun_sound_url) VALUES
-('zombie-highway', 'Zombie Highway Survival', 'Drive through zombie-infested highways. Shoot, collect fuel, and upgrade.', 'Play Now', '/api/assets/zombie-highway/image', true, '/play/zombie-highway', 1, '/api/assets/zombie-highway/engine', '/api/assets/zombie-highway/gun', '/api/assets/zombie-highway/shotgun'),
-('galaxy-explorer', 'Galaxy Planet Explorer', 'Explore planets, collect resources, and unlock new galaxies.', 'Coming Soon', '/api/assets/galaxy-explorer/image', false, null, 2, null, null, null),
-('dino-island', 'Dinosaur Island Survival', 'Survive, hunt, build shelters, and escape dangerous dinosaurs.', 'Coming Soon', '/api/assets/dino-island/image', false, null, 3, null, null, null),
-('deep-sea', 'Deep Sea Treasure Hunter', 'Dive into underwater cities, discover treasure, and avoid sharks.', 'Coming Soon', '/api/assets/deep-sea/image', false, null, 4, null, null, null),
-('offroad', 'Extreme Off-Road Challenge', 'Climb mountains, cross rivers, and conquer impossible tracks.', 'Coming Soon', '/api/assets/offroad/image', false, null, 5, null, null, null)
+CREATE TABLE IF NOT EXISTS runs (
+  id BIGSERIAL PRIMARY KEY,
+  game_id TEXT NOT NULL,
+  player_email TEXT NOT NULL,
+  score INT NOT NULL,
+  kills INT NOT NULL,
+  seconds INT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT now()
+);
+
+DELETE FROM game_assets WHERE game_id IN ('zombie-highway', 'galaxy-explorer', 'dino-island', 'deep-sea', 'offroad');
+DELETE FROM games WHERE id IN ('zombie-highway', 'galaxy-explorer', 'dino-island', 'deep-sea', 'offroad');
+
+INSERT INTO games (id, title, description, status, image_url, playable, play_path, sort_order) VALUES
+('night-shift', 'Night Shift', 'Hold the lantern. It fires on its own. Drag to slip the dark.', 'Play now', '/covers/night-shift.jpg', true, '/play/night-shift', 1),
+('ridge-climb', 'Ridge Climb', 'A 2D hill climb. Fuel, flips, and a garage you come back to.', 'Next', '/covers/ridge-climb.jpg', false, null, 2),
+('beat-lane', 'Beat Lane', 'One tap, on the beat. Miss it and the lane ends.', 'Next', '/covers/beat-lane.jpg', false, null, 3),
+('yard-line', 'Yard Line', 'Keep the path. Place lamps before the next wave crosses the yard.', 'Next', '/covers/yard-line.jpg', false, null, 4),
+('cold-deck', 'Cold Deck', 'A short card run. Build a hand, then spend it before the table turns.', 'Next', '/covers/cold-deck.jpg', false, null, 5)
 ON CONFLICT (id) DO UPDATE SET
   image_url = EXCLUDED.image_url,
   title = EXCLUDED.title,
@@ -34,7 +47,4 @@ ON CONFLICT (id) DO UPDATE SET
   status = EXCLUDED.status,
   playable = EXCLUDED.playable,
   play_path = EXCLUDED.play_path,
-  sort_order = EXCLUDED.sort_order,
-  engine_sound_url = EXCLUDED.engine_sound_url,
-  gun_sound_url = EXCLUDED.gun_sound_url,
-  shotgun_sound_url = EXCLUDED.shotgun_sound_url;
+  sort_order = EXCLUDED.sort_order;

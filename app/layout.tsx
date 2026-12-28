@@ -2,8 +2,8 @@ import './globals.css';
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Deadlane',
-  description: 'Drive. Shoot. Survive the zombie highways.',
+  title: 'Lantern',
+  description: 'Short 2D runs for a phone. Start with Night Shift.',
 };
 
 export default function RootLayout({

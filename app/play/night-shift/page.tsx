@@ -1,0 +1,134 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { NightShift, type NightHud, type Offer } from './engine';
+
+export default function NightShiftPage() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const gameRef = useRef<NightShift | null>(null);
+  const router = useRouter();
+  const [hud, setHud] = useState<NightHud | null>(null);
+  const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [paused, setPaused] = useState(false);
+  const [best, setBest] = useState(0);
+  const [run, setRun] = useState(0);
+  const [over, setOver] = useState<{ score: number; kills: number; seconds: number } | null>(null);
+
+  useEffect(() => {
+    const stored = localStorage.getItem('user');
+    if (!stored) router.push('/');
+    const email = stored ? (JSON.parse(stored) as { email?: string }).email || '' : '';
+    const localBest = Number(localStorage.getItem('lantern-night-best') || 0);
+    setBest(localBest);
+    if (email) {
+      fetch(`/api/runs?game=night-shift&email=${encodeURIComponent(email)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (typeof data.best === 'number') setBest((current) => Math.max(current, data.best));
+        })
+        .catch(() => undefined);
+    }
+  }, [router]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const game = new NightShift(canvas, {
+      onHud: setHud,
+      onPick: setOffers,
+      onOver: (result) => {
+        setOver(result);
+        const storedBest = Number(localStorage.getItem('lantern-night-best') || 0);
+        if (result.score > storedBest) localStorage.setItem('lantern-night-best', String(result.score));
+        setBest((current) => Math.max(current, result.score));
+        const user = localStorage.getItem('user');
+        const email = user ? (JSON.parse(user) as { email?: string }).email : '';
+        if (!email) return;
+        void fetch('/api/runs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ gameId: 'night-shift', email, score: result.score, kills: result.kills, seconds: result.seconds }),
+        });
+      },
+    });
+    gameRef.current = game;
+    return () => game.dispose();
+  }, [run]);
+
+  const minutes = hud ? `${Math.floor(hud.time / 60)}:${String(Math.floor(hud.time % 60)).padStart(2, '0')}` : '0:00';
+
+  return (
+    <div className="fixed inset-0 bg-[#100c18] text-[#f4efe6]">
+      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full touch-none" />
+      <div className="pointer-events-none absolute inset-0">
+        <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-3">
+          <div className="rounded-xl bg-black/55 px-3 py-2">
+            <p className="text-3xl leading-none font-black">{minutes}</p>
+            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · lv {hud?.level ?? 1}</p>
+            <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full bg-[#e85d4c]" style={{ width: `${Math.round(((hud?.hp ?? 0) / (hud?.maxHp || 1)) * 100)}%` }} />
+            </div>
+            <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full bg-[#f6b24a]" style={{ width: `${Math.round(((hud?.xp ?? 0) / (hud?.xpNeed || 1)) * 100)}%` }} />
+            </div>
+          </div>
+          <button
+            type="button"
+            className="pointer-events-auto h-11 rounded-xl bg-black/55 px-4 text-sm font-semibold"
+            onClick={() => {
+              if (paused) {
+                gameRef.current?.resume();
+                setPaused(false);
+              } else {
+                gameRef.current?.pause();
+                setPaused(true);
+              }
+            }}
+          >
+            {paused ? 'Resume' : 'Pause'}
+          </button>
+        </div>
+        {!over && !offers ? <p className="absolute bottom-4 left-0 right-0 text-center text-xs text-[#c8bfb2]">Drag anywhere to move. The lantern shoots for you.</p> : null}
+      </div>
+      {offers ? (
+        <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">
+          <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#17131f] p-4">
+            <h2 className="text-3xl font-black">The wick grows</h2>
+            <div className="mt-3 grid gap-2">
+              {offers.map((offer) => (
+                <button
+                  key={offer.id}
+                  type="button"
+                  className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left"
+                  onClick={() => {
+                    gameRef.current?.choose(offer.id);
+                    setOffers(null);
+                  }}
+                >
+                  <span className="block font-semibold">{offer.name}</span>
+                  <span className="text-sm text-[#c8bfb2]">{offer.detail}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : null}
+      {over ? (
+        <div className="absolute inset-0 z-20 flex items-center justify-center bg-black/55 p-4">
+          <section className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#17131f] p-5 text-center">
+            <p className="text-xs tracking-[0.18em] text-[#f6b24a]">SHIFT OVER</p>
+            <h2 className="text-5xl font-black">{over.score}</h2>
+            <p className="text-sm text-[#c8bfb2]">{over.seconds}s · {over.kills} cleared · best {Math.max(best, over.score)}</p>
+            <button type="button" className="mt-4 h-12 w-full rounded-xl bg-[#f6b24a] font-semibold text-[#1b140c]" onClick={() => { setOver(null); setOffers(null); setPaused(false); setRun((value) => value + 1); }}>
+              Again
+            </button>
+            <button type="button" className="mt-2 h-12 w-full rounded-xl border border-white/10 font-semibold" onClick={() => router.push('/dashboard')}>
+              Back
+            </button>
+          </section>
+        </div>
+      ) : null}
+    </div>
+  );
+}

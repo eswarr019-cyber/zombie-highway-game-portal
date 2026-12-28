@@ -13,10 +13,17 @@ type Game = {
   play_path: string | null;
 };
 
+const FALLBACK: Game[] = [
+  { id: 'night-shift', title: 'Night Shift', description: 'Hold the lantern. It fires on its own. Drag to slip the dark.', status: 'Play now', image_url: '/covers/night-shift.jpg', playable: true, play_path: '/play/night-shift' },
+  { id: 'ridge-climb', title: 'Ridge Climb', description: 'A 2D hill climb. Fuel, flips, and a garage you come back to.', status: 'Next', image_url: '/covers/ridge-climb.jpg', playable: false, play_path: null },
+  { id: 'beat-lane', title: 'Beat Lane', description: 'One tap, on the beat. Miss it and the lane ends.', status: 'Next', image_url: '/covers/beat-lane.jpg', playable: false, play_path: null },
+  { id: 'yard-line', title: 'Yard Line', description: 'Keep the path. Place lamps before the next wave crosses the yard.', status: 'Next', image_url: '/covers/yard-line.jpg', playable: false, play_path: null },
+  { id: 'cold-deck', title: 'Cold Deck', description: 'A short card run. Build a hand, then spend it before the table turns.', status: 'Next', image_url: '/covers/cold-deck.jpg', playable: false, play_path: null },
+];
+
 export default function Dashboard() {
   const [user, setUser] = useState<{ email: string; name: string } | null>(null);
-  const [games, setGames] = useState<Game[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [games, setGames] = useState<Game[]>(FALLBACK);
   const router = useRouter();
 
   useEffect(() => {
@@ -28,12 +35,13 @@ export default function Dashboard() {
     setUser(JSON.parse(stored));
 
     fetch('/api/games')
-      .then(res => res.json())
-      .then(data => {
-        setGames(Array.isArray(data) ? data : []);
-        setLoading(false);
+      .then((res) => res.json())
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0 && data.some((game) => game.id === 'night-shift')) {
+          setGames(data);
+        }
       })
-      .catch(() => setLoading(false));
+      .catch(() => undefined);
   }, [router]);
 
   const logout = () => {
@@ -41,84 +49,52 @@ export default function Dashboard() {
     router.push('/');
   };
 
-  const handlePlay = (game: Game) => {
-    if (game.playable && game.play_path) {
-      router.push(game.play_path);
-    }
-  };
-
   if (!user) return <div className="min-h-screen flex items-center justify-center text-lg">Loading...</div>;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-          <h1 className="text-xl sm:text-2xl font-black tracking-tight bg-gradient-to-r from-red-500 to-orange-400 bg-clip-text text-transparent">
-            DEADLANE
-          </h1>
+    <div className="min-h-screen bg-[#100c18] text-[#f4efe6]">
+      <header className="border-b border-white/10 bg-[#100c18]/90 backdrop-blur sticky top-0 z-10">
+        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+          <h1 className="text-2xl font-black tracking-tight text-[#f6b24a]">LANTERN</h1>
           <div className="flex items-center gap-2 sm:gap-4">
-            <span className="text-slate-400 text-xs sm:text-sm hidden sm:inline">{user.email}</span>
-            <button
-              onClick={logout}
-              className="px-3 py-2 text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 rounded-lg transition"
-            >
+            <span className="text-[#c8bfb2] text-xs sm:text-sm hidden sm:inline">{user.email}</span>
+            <button onClick={logout} className="px-3 py-2 text-xs sm:text-sm bg-white/10 hover:bg-white/15 rounded-lg transition">
               Logout
             </button>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-3 sm:px-4 py-6 sm:py-10">
-        <h2 className="text-2xl sm:text-3xl font-bold mb-1">Your Games</h2>
-        <p className="text-slate-400 text-sm sm:text-base mb-6 sm:mb-8">Survive the highways. Start with Zombie Highway Survival.</p>
-
-        {loading ? (
-          <p className="text-slate-400">Loading games...</p>
-        ) : games.length === 0 ? (
-          <p className="text-slate-400">No games found. Check database connection.</p>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-            {games.map((game) => (
-              <div
-                key={game.id}
-                className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden active:border-red-500/70 transition"
-              >
-                <div className="aspect-video overflow-hidden bg-slate-800">
-                  <img
-                    src={game.image_url}
-                    alt={game.title}
-                    className="w-full h-full object-cover"
-                    loading="lazy"
-                  />
-                </div>
-                <div className="p-4 sm:p-6">
-                  <h3 className="text-lg sm:text-xl font-semibold mb-1 sm:mb-2">{game.title}</h3>
-                  <p className="text-slate-400 text-xs sm:text-sm mb-3 sm:mb-4 line-clamp-2">{game.description}</p>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className={`text-xs px-2.5 py-1 rounded-full ${
-                      game.playable
-                        ? 'bg-green-500/20 text-green-300'
-                        : 'bg-slate-800 text-slate-400'
-                    }`}>
-                      {game.status}
-                    </span>
-                    <button
-                      onClick={() => handlePlay(game)}
-                      className={`px-5 py-2.5 rounded-lg text-sm font-medium transition min-w-[80px] ${
-                        game.playable
-                          ? 'bg-red-600 hover:bg-red-500 text-white'
-                          : 'bg-slate-700 text-slate-500 cursor-not-allowed'
-                      }`}
-                      disabled={!game.playable}
-                    >
-                      {game.playable ? 'Play' : 'Soon'}
-                    </button>
-                  </div>
+      <main className="max-w-5xl mx-auto px-3 sm:px-4 py-6">
+        <h2 className="text-2xl sm:text-3xl font-bold mb-1">Your runs</h2>
+        <p className="text-[#c8bfb2] text-sm mb-6">Five phone games. Night Shift is ready. The rest are next.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {games.map((game) => (
+            <div key={game.id} className="bg-[#17131f] border border-white/10 rounded-2xl overflow-hidden">
+              <div className="aspect-video overflow-hidden bg-[#241c30]">
+                <img src={game.image_url} alt="" className="w-full h-full object-cover" />
+              </div>
+              <div className="p-4">
+                <h3 className="text-lg font-semibold mb-1">{game.title}</h3>
+                <p className="text-[#c8bfb2] text-sm mb-3">{game.description}</p>
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`text-xs px-2.5 py-1 rounded-full ${game.playable ? 'bg-[#f6b24a]/20 text-[#f6b24a]' : 'bg-white/5 text-[#c8bfb2]'}`}>
+                    {game.status}
+                  </span>
+                  <button
+                    onClick={() => {
+                      if (game.playable && game.play_path) router.push(game.play_path);
+                    }}
+                    className={`px-5 py-2.5 rounded-lg text-sm font-medium min-w-[80px] ${game.playable ? 'bg-[#f6b24a] text-[#1b140c]' : 'bg-white/10 text-[#c8bfb2]'}`}
+                    disabled={!game.playable}
+                  >
+                    {game.playable ? 'Play' : 'Soon'}
+                  </button>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ))}
+        </div>
       </main>
     </div>
   );

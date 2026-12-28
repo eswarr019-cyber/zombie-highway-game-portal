@@ -3,16 +3,11 @@ const fs = require('fs');
 const path = require('path');
 
 const ASSETS = [
-  ['zombie-highway', 'image', 'image/jpeg', 'zombie-highway.jpg'],
-  ['galaxy-explorer', 'image', 'image/jpeg', 'galaxy-explorer.jpg'],
-  ['dino-island', 'image', 'image/jpeg', 'dino-island.jpg'],
-  ['deep-sea', 'image', 'image/jpeg', 'deep-sea.jpg'],
-  ['offroad', 'image', 'image/jpeg', 'offroad.jpg'],
-  ['zombie-highway', 'engine', 'audio/wav', 'engine.wav'],
-  ['zombie-highway', 'gun', 'audio/wav', 'gun.wav'],
-  ['zombie-highway', 'shotgun', 'audio/wav', 'shotgun.wav'],
-  ['zombie-highway', 'car', 'image/jpeg', 'car.jpg'],
-  ['zombie-highway', 'zombie', 'image/jpeg', 'zombie-bright.jpg'],
+  ['night-shift', 'image', 'image/jpeg', 'night-shift.jpg'],
+  ['ridge-climb', 'image', 'image/jpeg', 'ridge-climb.jpg'],
+  ['beat-lane', 'image', 'image/jpeg', 'beat-lane.jpg'],
+  ['yard-line', 'image', 'image/jpeg', 'yard-line.jpg'],
+  ['cold-deck', 'image', 'image/jpeg', 'cold-deck.jpg'],
 ];
 
 async function setup() {
