@@ -89,9 +89,34 @@ export default function NightShiftPage() {
             {paused ? 'Resume' : 'Pause'}
           </button>
         </div>
+          <div className="absolute bottom-6 left-2 grid h-[9.5rem] w-[9.5rem] grid-cols-3 grid-rows-3">
+            {(
+              [
+                ['u', '↑', 'col-start-2'],
+                ['l', '←', 'col-start-1 row-start-2'],
+                ['r', '→', 'col-start-3 row-start-2'],
+                ['d', '↓', 'col-start-2 row-start-3'],
+              ] as const
+            ).map(([dir, label, place]) => (
+              <button
+                key={dir}
+                type="button"
+                className={`pointer-events-auto h-12 w-12 self-center justify-self-center rounded-xl bg-black/70 text-lg font-semibold touch-none ${place}`}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  gameRef.current?.hold(dir, true);
+                }}
+                onPointerUp={() => gameRef.current?.hold(dir, false)}
+                onPointerLeave={() => gameRef.current?.hold(dir, false)}
+                onPointerCancel={() => gameRef.current?.hold(dir, false)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
-            className="pointer-events-auto absolute bottom-12 left-3 h-16 w-16 touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
+            className="pointer-events-auto absolute right-3 bottom-24 h-16 w-16 touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
             onPointerDown={(event) => {
               event.preventDefault();
               gameRef.current?.setFiring(true);
@@ -104,12 +129,11 @@ export default function NightShiftPage() {
           </button>
           <button
             type="button"
-            className="pointer-events-auto absolute right-3 bottom-12 h-14 min-w-[5.5rem] rounded-full bg-[#f6b24a] px-4 text-sm font-semibold text-[#1b140c]"
+            className="pointer-events-auto absolute right-3 bottom-6 h-12 min-w-[5.5rem] rounded-full bg-[#f6b24a] px-4 text-sm font-semibold text-[#1b140c]"
             onClick={() => gameRef.current?.toggleGun()}
           >
             {hud?.gun === 'shotgun' ? 'Shotgun' : 'Pistol'}
           </button>
-          {!over && !offers ? <p className="absolute bottom-4 left-24 right-28 text-center text-xs text-[#c8bfb2]">Drag to walk. Hold Fire. Only the lamp cuts the dark.</p> : null}
       </div>
       {offers ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">

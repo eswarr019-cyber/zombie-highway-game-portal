@@ -15,7 +15,7 @@ export type Offer = { id: string; name: string; detail: string };
 type Kind = "wolf" | "bat" | "boar";
 type Gun = "pistol" | "shotgun";
 type SpriteName = "hero" | "hero-step" | "hero-shot" | "hero-shot-step" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
-type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number };
+type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number; vx: number; vy: number };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number };
 type Gem = { x: number; y: number; v: number };
 
@@ -42,6 +42,7 @@ export class NightShift {
   private rateMul = 1;
   private flash = 0;
   private firing = false;
+  private pad = { l: false, r: false, u: false, d: false };
   private shade: HTMLCanvasElement | null = null;
   private walk = 0;
   private voices: Record<string, HTMLAudioElement[]> = {};
@@ -113,6 +114,11 @@ export class NightShift {
   setFiring(on: boolean) {
     if (on) this.arm();
     this.firing = on && this.mode === "play";
+  }
+
+  hold(dir: "l" | "r" | "u" | "d", on: boolean) {
+    if (on) this.arm();
+    this.pad[dir] = on;
   }
 
   toggleGun() {
@@ -228,6 +234,12 @@ export class NightShift {
     if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) mx += 1;
     if (this.keys.has("KeyW") || this.keys.has("ArrowUp")) my -= 1;
     if (this.keys.has("KeyS") || this.keys.has("ArrowDown")) my += 1;
+    const px = (this.pad.r ? 1 : 0) - (this.pad.l ? 1 : 0);
+    const py = (this.pad.d ? 1 : 0) - (this.pad.u ? 1 : 0);
+    if (px || py) {
+      mx = px;
+      my = py;
+    }
     if (this.stick.on) {
       mx = this.stick.x;
       my = this.stick.y;
@@ -259,23 +271,29 @@ export class NightShift {
       const dx = p.x - enemy.x;
       const dy = p.y - enemy.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const hunting = dist < (enemy.kind === "bat" ? 340 : 230);
-      if (hunting) {
-        enemy.x += (dx / dist) * enemy.speed * dt;
-        enemy.y += (dy / dist) * enemy.speed * dt;
+      const hunting = dist < (enemy.kind === "bat" ? 340 : 210);
+      const flying = enemy.kind === "bat";
+      let wishX = hunting ? dx / dist : Math.cos(enemy.gait * 0.21 + enemy.r);
+      let wishY = hunting ? dy / dist : Math.sin(enemy.gait * 0.17 + enemy.r * 0.3);
+      if (flying) {
+        enemy.gait += dt * 7.4;
+        const weave = Math.sin(enemy.gait * 0.31);
+        wishX += -wishY * weave * 0.85;
+        wishY += wishX * weave * 0.35;
+        const len = Math.hypot(wishX, wishY) || 1;
+        wishX /= len;
+        wishY /= len;
+        enemy.x += wishX * enemy.speed * dt;
+        enemy.y += wishY * enemy.speed * dt;
       } else {
-        const roam = enemy.gait * 0.37 + enemy.r;
-        enemy.x += Math.cos(roam) * enemy.speed * 0.42 * dt;
-        enemy.y += Math.sin(roam * 0.8) * enemy.speed * 0.42 * dt;
+        enemy.gait += dt * (enemy.kind === "boar" ? 5.1 : 6.6);
+        const plant = Math.sin(enemy.gait) ** 2;
+        const push = 0.12 + 0.95 * plant;
+        enemy.x += wishX * enemy.speed * push * dt;
+        enemy.y += wishY * enemy.speed * push * dt;
       }
-      if (enemy.kind === "bat") {
-        enemy.gait += dt * 10.5;
-        const sway = Math.sin(enemy.gait * 0.42) * enemy.speed * 0.45 * dt;
-        enemy.x += (-dy / dist) * sway;
-        enemy.y += (dx / dist) * sway;
-      } else {
-        enemy.gait += (enemy.speed * dt) / 18;
-      }
+      enemy.vx = wishX;
+      enemy.vy = wishY;
       const body = this.scale() * (enemy.kind === "boar" ? 20 : enemy.kind === "bat" ? 14 : 16);
       if (dist < body && p.hurt <= 0) {
         p.hp -= enemy.elite ? 16 : 8;
@@ -373,6 +391,8 @@ export class NightShift {
       elite: kind === "boar",
       kind,
       gait: Math.random() * 6,
+      vx: 0,
+      vy: 0,
     });
   }
 
@@ -496,16 +516,17 @@ export class NightShift {
     const s = this.scale();
     const flying = enemy.kind === "bat";
     const size = (enemy.kind === "boar" ? 62 : flying ? 46 : 54) * s;
-    const flip = this.player.x > enemy.x;
-    const ex = this.sx(enemy.x);
+    const flip = enemy.vx > 0.15 ? true : enemy.vx < -0.15 ? false : this.player.x > enemy.x;
+    const ex = this.sx(enemy.x) + (flying ? Math.sin(enemy.gait) * 6 * s : 0);
     const ey = this.sy(enemy.y);
     const wave = Math.sin(enemy.gait);
-    const blend = (wave + 1) / 2;
-    const lift = flying ? 0.65 : wave * wave;
-    const bob = flying ? Math.sin(enemy.gait * 0.45) * 16 * s : lift * 5 * s;
-    const sy = flying ? 0.9 + wave * 0.12 : 1 - (1 - lift) * 0.08;
-    const sx = flying ? 0.9 + (1 - blend) * 0.18 : 1 + (1 - lift) * 0.05;
-    const rot = wave * (flying ? 0.2 : 0.07);
+    const pass = (wave + 1) / 2;
+    const blend = pass < 0.3 ? 0 : pass > 0.7 ? 1 : (pass - 0.3) / 0.4;
+    const lift = flying ? Math.abs(wave) : wave * wave;
+    const bob = flying ? Math.sin(enemy.gait * 0.5) * 16 * s : lift * 12 * s;
+    const sy = flying ? 0.74 + Math.max(0, wave) * 0.32 : 1 - (1 - lift) * 0.12;
+    const sx = flying ? 0.86 + Math.max(0, -wave) * 0.28 : 1 + (1 - lift) * 0.1;
+    const rot = flying ? wave * 0.28 + enemy.vy * 0.004 : wave * 0.14;
     const alt = (`${enemy.kind}-b`) as SpriteName;
     ctx.save();
     ctx.globalAlpha = alpha * (flying ? 0.35 : 0.45);
@@ -733,7 +754,7 @@ export class NightShift {
       const ey = this.sy(enemy.y);
       if (ex < -40 || ey < -40 || ex > this.w + 40 || ey > this.h + 40) continue;
       const size = (enemy.kind === "boar" ? 62 : enemy.kind === "bat" ? 46 : 54) * s;
-      const face = this.player.x > enemy.x ? 1 : -1;
+      const face = enemy.vx > 0.15 ? 1 : enemy.vx < -0.15 ? -1 : this.player.x > enemy.x ? 1 : -1;
       const headX = ex + face * size * 0.26;
       const headY = ey - size * (enemy.kind === "bat" ? 0.08 : 0.3);
       const color = enemy.kind === "boar" ? "#ffb03a" : enemy.kind === "bat" ? "#e7c8ff" : "#ffe36b";
