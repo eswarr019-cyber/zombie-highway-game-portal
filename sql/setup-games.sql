@@ -36,7 +36,7 @@ DELETE FROM games WHERE id IN ('zombie-highway', 'galaxy-explorer', 'dino-island
 
 INSERT INTO games (id, title, description, status, image_url, playable, play_path, sort_order) VALUES
 ('night-shift', 'Night Shift', 'Hold the lantern. It fires on its own. Drag to slip the dark.', 'Play now', '/covers/night-shift.jpg', true, '/play/night-shift', 1),
-('ridge-climb', 'Ridge Climb', 'A 2D hill climb. Fuel, flips, and a garage you come back to.', 'Next', '/covers/ridge-climb.jpg', false, null, 2),
+('ridge-climb', 'Ridge Climb', 'Hold gas. Climb the ridge. Flip for coins, then spend them in the garage.', 'Play now', '/covers/ridge-climb.jpg', true, '/play/ridge-climb', 2),
 ('beat-lane', 'Beat Lane', 'One tap, on the beat. Miss it and the lane ends.', 'Next', '/covers/beat-lane.jpg', false, null, 3),
 ('yard-line', 'Yard Line', 'Keep the path. Place lamps before the next wave crosses the yard.', 'Next', '/covers/yard-line.jpg', false, null, 4),
 ('cold-deck', 'Cold Deck', 'A short card run. Build a hand, then spend it before the table turns.', 'Next', '/covers/cold-deck.jpg', false, null, 5)

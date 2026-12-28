@@ -15,7 +15,7 @@ type Game = {
 
 const FALLBACK: Game[] = [
   { id: 'night-shift', title: 'Night Shift', description: 'Eyes flare before the rush. Gold caches refill the gun. The night thickens, then breathes.', status: 'Play now', image_url: '/covers/night-shift.jpg', playable: true, play_path: '/play/night-shift' },
-  { id: 'ridge-climb', title: 'Ridge Climb', description: 'A 2D hill climb. Fuel, flips, and a garage you come back to.', status: 'Next', image_url: '/covers/ridge-climb.jpg', playable: false, play_path: null },
+  { id: 'ridge-climb', title: 'Ridge Climb', description: 'Hold gas. Climb the ridge. Flip for coins, then spend them in the garage.', status: 'Play now', image_url: '/covers/ridge-climb.jpg', playable: true, play_path: '/play/ridge-climb' },
   { id: 'beat-lane', title: 'Beat Lane', description: 'One tap, on the beat. Miss it and the lane ends.', status: 'Next', image_url: '/covers/beat-lane.jpg', playable: false, play_path: null },
   { id: 'yard-line', title: 'Yard Line', description: 'Keep the path. Place lamps before the next wave crosses the yard.', status: 'Next', image_url: '/covers/yard-line.jpg', playable: false, play_path: null },
   { id: 'cold-deck', title: 'Cold Deck', description: 'A short card run. Build a hand, then spend it before the table turns.', status: 'Next', image_url: '/covers/cold-deck.jpg', playable: false, play_path: null },
@@ -91,31 +91,36 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {games.map((game) => (
-            <div key={game.id} className="bg-[#17131f] border border-white/10 rounded-2xl overflow-hidden">
+          {games.map((game) => {
+            const card = game.id === 'ridge-climb'
+              ? { ...game, title: 'Ridge Climb', description: 'Hold gas. Climb the ridge. Flip for coins, then spend them in the garage.', status: 'Play now', playable: true, play_path: '/play/ridge-climb' }
+              : game;
+            return (
+            <div key={card.id} className="bg-[#17131f] border border-white/10 rounded-2xl overflow-hidden">
               <div className="aspect-video overflow-hidden bg-[#241c30]">
-                <img src={game.image_url} alt="" className="w-full h-full object-cover" />
+                <img src={card.image_url} alt="" className="w-full h-full object-cover" />
               </div>
               <div className="p-4">
-                <h3 className="text-lg font-semibold mb-1">{game.title}</h3>
-                <p className="text-[#c8bfb2] text-sm mb-3">{game.description}</p>
+                <h3 className="text-lg font-semibold mb-1">{card.title}</h3>
+                <p className="text-[#c8bfb2] text-sm mb-3">{card.description}</p>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={`text-xs px-2.5 py-1 rounded-full ${game.playable ? 'bg-[#f6b24a]/20 text-[#f6b24a]' : 'bg-white/5 text-[#c8bfb2]'}`}>
-                    {game.status}
+                  <span className={`text-xs px-2.5 py-1 rounded-full ${card.playable ? 'bg-[#f6b24a]/20 text-[#f6b24a]' : 'bg-white/5 text-[#c8bfb2]'}`}>
+                    {card.status}
                   </span>
                   <button
                     onClick={() => {
-                      if (game.playable && game.play_path) router.push(game.play_path);
+                      if (card.playable && card.play_path) router.push(card.play_path);
                     }}
-                    className={`px-5 py-2.5 rounded-lg text-sm font-medium min-w-[80px] ${game.playable ? 'bg-[#f6b24a] text-[#1b140c]' : 'bg-white/10 text-[#c8bfb2]'}`}
-                    disabled={!game.playable}
+                    className={`px-5 py-2.5 rounded-lg text-sm font-medium min-w-[80px] ${card.playable ? 'bg-[#f6b24a] text-[#1b140c]' : 'bg-white/10 text-[#c8bfb2]'}`}
+                    disabled={!card.playable}
                   >
-                    {game.playable ? 'Play' : 'Soon'}
+                    {card.playable ? 'Play' : 'Soon'}
                   </button>
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </main>
     </div>
