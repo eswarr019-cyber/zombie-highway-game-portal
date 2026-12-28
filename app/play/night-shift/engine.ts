@@ -14,7 +14,7 @@ export type Offer = { id: string; name: string; detail: string };
 
 type Kind = "wolf" | "bat" | "boar";
 type Gun = "pistol" | "shotgun";
-type SpriteName = "hero" | "hero-shot" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
+type SpriteName = "hero" | "hero-step" | "hero-shot" | "hero-shot-step" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
 type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number };
 type Gem = { x: number; y: number; v: number };
@@ -41,6 +41,8 @@ export class NightShift {
   private gun: Gun = "pistol";
   private rateMul = 1;
   private flash = 0;
+  private firing = false;
+  private shade: HTMLCanvasElement | null = null;
   private walk = 0;
   private voices: Record<string, HTMLAudioElement[]> = {};
   private armed = false;
@@ -94,6 +96,7 @@ export class NightShift {
 
   pause() {
     if (this.mode === "play") this.mode = "pause";
+    this.firing = false;
   }
 
   resume() {
@@ -105,6 +108,11 @@ export class NightShift {
     this.gun = gun;
     this.fireT = 0.05;
     this.push();
+  }
+
+  setFiring(on: boolean) {
+    if (on) this.arm();
+    this.firing = on && this.mode === "play";
   }
 
   toggleGun() {
@@ -141,6 +149,10 @@ export class NightShift {
 
   private onKeyDown = (event: KeyboardEvent) => {
     this.keys.add(event.code);
+    if (event.code === "Space") {
+      event.preventDefault();
+      this.setFiring(true);
+    }
     if (event.code === "Digit1") this.setGun("pistol");
     if (event.code === "Digit2") this.setGun("shotgun");
     if (event.code === "Escape" && this.mode === "play") this.pause();
@@ -149,6 +161,7 @@ export class NightShift {
 
   private onKeyUp = (event: KeyboardEvent) => {
     this.keys.delete(event.code);
+    if (event.code === "Space") this.firing = false;
   };
 
   private onDown = (event: PointerEvent) => {
@@ -228,15 +241,15 @@ export class NightShift {
     }
     if (mag > 0.12) {
       p.aim = Math.atan2(my, mx);
-      this.walk += (p.speed * mag * dt) / 22;
+      this.walk += (p.speed * mag * dt) / 26;
     }
     this.flash = Math.max(0, this.flash - dt);
     p.x += mx * p.speed * dt;
     p.y += my * p.speed * dt;
     p.hurt = Math.max(0, p.hurt - dt);
     this.time += dt;
-    this.fireT -= dt;
-    if (this.fireT <= 0) this.shoot();
+    this.fireT = Math.max(0, this.fireT - dt);
+    if (this.firing && this.fireT <= 0) this.shoot();
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawn();
@@ -319,20 +332,9 @@ export class NightShift {
 
   private shoot() {
     const p = this.player;
-    let nearest: Enemy | null = null;
-    let best = (170 + p.magnet) ** 2;
-    for (const enemy of this.enemies) {
-      const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2;
-      if (d < best) {
-        best = d;
-        nearest = enemy;
-      }
-    }
     const base = this.gun === "pistol" ? 0.28 : 0.74;
     this.fireT = Math.max(0.12, base / this.rateMul);
-    if (!nearest) return;
-    const ang = Math.atan2(nearest.y - p.y, nearest.x - p.x);
-    p.aim = ang;
+    const ang = p.aim;
     const pellets = this.gun === "shotgun" ? 4 + p.shots : p.shots;
     const step = this.gun === "shotgun" ? 0.14 : 0.16;
     const speed = this.gun === "shotgun" ? 460 : 620;
@@ -375,7 +377,7 @@ export class NightShift {
   }
 
   private loadSprites() {
-    for (const name of ["hero", "hero-shot", "wolf", "wolf-b", "bat", "bat-b", "boar", "boar-b"] as const) {
+    for (const name of ["hero", "hero-step", "hero-shot", "hero-shot-step", "wolf", "wolf-b", "bat", "bat-b", "boar", "boar-b"] as const) {
       const img = new Image();
       img.src = `/night/${name}.png`;
       this.sprites[name] = img;
@@ -580,30 +582,6 @@ export class NightShift {
     ctx.clearRect(0, 0, this.w, this.h);
     this.drawJungle();
     this.drawPlants(false);
-    const hx = this.w / 2;
-    const hy = this.h / 2 - 24 * this.scale();
-    const lamp = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
-    lamp.addColorStop(0, "rgba(255,228,160,0.9)");
-    lamp.addColorStop(1, "rgba(255,228,160,0)");
-    ctx.fillStyle = lamp;
-    ctx.beginPath();
-    ctx.arc(hx, hy, 34, 0, Math.PI * 2);
-    ctx.fill();
-    const reach = 120 + p.magnet;
-    ctx.save();
-    ctx.translate(hx, hy);
-    ctx.rotate(p.aim);
-    const beam = ctx.createLinearGradient(0, 0, reach, 0);
-    beam.addColorStop(0, "rgba(255,206,120,0.42)");
-    beam.addColorStop(1, "rgba(255,206,120,0)");
-    ctx.fillStyle = beam;
-    ctx.beginPath();
-    ctx.moveTo(6, 0);
-    ctx.lineTo(reach, -reach * 0.22);
-    ctx.lineTo(reach, reach * 0.22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
     for (const gem of this.gems) {
       const gx = this.sx(gem.x);
       const gy = this.sy(gem.y);
@@ -630,21 +608,31 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    const moving = this.stick.on || this.keys.size > 0;
-    const lift = moving ? Math.sin(this.walk) ** 2 : 0;
+    const moving = this.stick.on || this.keys.has("KeyW") || this.keys.has("KeyA") || this.keys.has("KeyS") || this.keys.has("KeyD") || this.keys.has("ArrowUp") || this.keys.has("ArrowDown") || this.keys.has("ArrowLeft") || this.keys.has("ArrowRight");
+    const wave = Math.sin(this.walk);
+    const lift = moving ? wave * wave : 0;
     const s = this.scale();
     const hero = this.gun === "shotgun" ? "hero-shot" : "hero";
+    const stepName: SpriteName = this.gun === "shotgun" ? "hero-shot-step" : "hero-step";
+    const stepReady = !!this.sprites[stepName]?.complete && (this.sprites[stepName]?.naturalWidth ?? 0) > 0;
+    const mix = moving && stepReady ? (wave + 1) / 2 : 0;
     const heroH = 78 * s;
     const px = this.w / 2;
     const py = this.h / 2;
+    const bob = lift * 8 * s;
+    const rot = moving ? wave * 0.08 : 0;
+    const squash = moving ? 1 - (1 - lift) * 0.08 : 1;
     ctx.save();
-    ctx.globalAlpha = 0.4;
+    ctx.globalAlpha = 0.45;
     ctx.fillStyle = "#000";
     ctx.beginPath();
-    ctx.ellipse(px, py + heroH * 0.42, heroH * 0.22, 3 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(px, py + heroH * 0.42, heroH * (0.16 + lift * 0.08), 3 * s, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-    if (!this.paint(hero, px, py - lift * 4 * s, heroH, p.face > 0, moving ? Math.sin(this.walk) * 0.06 : 0, p.hurt > 0 ? 0.55 : 1, 1 - (1 - lift) * 0.06, 1 + (1 - lift) * 0.04)) {
+    const shown = p.hurt > 0 ? 0.55 : 1;
+    const stood = this.paint(hero, px, py - bob, heroH, p.face > 0, rot, shown * (1 - mix), squash, 1 + (1 - lift) * 0.04);
+    this.paint(stepName, px, py - bob, heroH, p.face > 0, rot, shown * mix, squash, 1);
+    if (!stood && mix === 0) {
       ctx.fillStyle = "#4a3424";
       ctx.beginPath();
       ctx.arc(px, py, 16, 0, Math.PI * 2);
@@ -662,11 +650,9 @@ export class NightShift {
     }
     this.drawPlants(true);
     this.drawVines();
-    const shade = ctx.createRadialGradient(this.w / 2, this.h / 2, this.h * 0.2, this.w / 2, this.h / 2, this.h * 0.72);
-    shade.addColorStop(0, "rgba(0,0,0,0)");
-    shade.addColorStop(1, "rgba(0,0,0,0.48)");
-    ctx.fillStyle = shade;
-    ctx.fillRect(0, 0, this.w, this.h);
+    this.darkness();
+    this.drawEyes();
+    this.drawShots();
     if (this.stick.on) {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
       ctx.beginPath();
@@ -675,6 +661,108 @@ export class NightShift {
       ctx.fillStyle = "rgba(246,178,74,0.8)";
       ctx.beginPath();
       ctx.arc(this.stick.ox + this.stick.x * 24, this.stick.oy + this.stick.y * 24, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private darkness() {
+    if (!this.shade) this.shade = document.createElement("canvas");
+    const g = this.shade.getContext("2d");
+    if (!g) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.round(this.w * dpr);
+    const ph = Math.round(this.h * dpr);
+    if (this.shade.width !== pw || this.shade.height !== ph) {
+      this.shade.width = pw;
+      this.shade.height = ph;
+    }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.globalCompositeOperation = "source-over";
+    g.clearRect(0, 0, this.w, this.h);
+    g.fillStyle = "rgba(0,0,0,0.97)";
+    g.fillRect(0, 0, this.w, this.h);
+    g.globalCompositeOperation = "destination-out";
+    const s = this.scale();
+    const hx = this.w / 2;
+    const hy = this.h / 2 - 18 * s;
+    const reach = 188 + this.player.magnet * 0.25;
+    g.save();
+    g.translate(hx, hy);
+    g.rotate(this.player.aim);
+    const beam = g.createLinearGradient(0, 0, reach, 0);
+    beam.addColorStop(0, "rgba(0,0,0,1)");
+    beam.addColorStop(0.62, "rgba(0,0,0,0.8)");
+    beam.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = beam;
+    g.beginPath();
+    g.moveTo(-8, 0);
+    g.lineTo(reach, -reach * 0.2);
+    g.lineTo(reach, reach * 0.2);
+    g.closePath();
+    g.fill();
+    const pool = g.createRadialGradient(0, 22 * s, 8, 0, 24 * s, 62 * s);
+    pool.addColorStop(0, "rgba(0,0,0,1)");
+    pool.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = pool;
+    g.beginPath();
+    g.arc(0, 24 * s, 62 * s, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+    this.ctx.drawImage(this.shade, 0, 0, this.w, this.h);
+    this.ctx.save();
+    this.ctx.translate(hx, hy);
+    this.ctx.rotate(this.player.aim);
+    const warm = this.ctx.createLinearGradient(0, 0, reach, 0);
+    warm.addColorStop(0, "rgba(255,210,120,0.28)");
+    warm.addColorStop(1, "rgba(255,210,120,0)");
+    this.ctx.fillStyle = warm;
+    this.ctx.beginPath();
+    this.ctx.moveTo(0, 0);
+    this.ctx.lineTo(reach, -reach * 0.18);
+    this.ctx.lineTo(reach, reach * 0.18);
+    this.ctx.closePath();
+    this.ctx.fill();
+    this.ctx.restore();
+  }
+
+  private drawEyes() {
+    const ctx = this.ctx;
+    const s = this.scale();
+    for (const enemy of this.enemies) {
+      const ex = this.sx(enemy.x);
+      const ey = this.sy(enemy.y);
+      if (ex < -40 || ey < -40 || ex > this.w + 40 || ey > this.h + 40) continue;
+      const size = (enemy.kind === "boar" ? 62 : enemy.kind === "bat" ? 46 : 54) * s;
+      const face = this.player.x > enemy.x ? 1 : -1;
+      const headX = ex + face * size * 0.26;
+      const headY = ey - size * (enemy.kind === "bat" ? 0.08 : 0.3);
+      const color = enemy.kind === "boar" ? "#ffb03a" : enemy.kind === "bat" ? "#e7c8ff" : "#ffe36b";
+      ctx.fillStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(headX, headY, 2.2 * s + 1.1, 0, Math.PI * 2);
+      ctx.arc(headX - face * (5 * s + 1.5), headY + 0.8, 1.8 * s + 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+  }
+
+  private drawShots() {
+    const ctx = this.ctx;
+    const p = this.player;
+    for (const bullet of this.bullets) {
+      ctx.fillStyle = "#fff1c4";
+      ctx.beginPath();
+      ctx.arc(this.sx(bullet.x), this.sy(bullet.y), 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (this.flash > 0) {
+      const fx = this.w / 2 + Math.cos(p.aim) * 34;
+      const fy = this.h / 2 - 10 + Math.sin(p.aim) * 34;
+      ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.07})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, this.gun === "shotgun" ? 11 : 6, 0, Math.PI * 2);
       ctx.fill();
     }
   }

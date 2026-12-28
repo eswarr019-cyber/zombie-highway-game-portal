@@ -91,12 +91,25 @@ export default function NightShiftPage() {
         </div>
           <button
             type="button"
+            className="pointer-events-auto absolute bottom-12 left-3 h-16 w-16 touch-none rounded-full bg-[#e85d4c] text-sm font-semibold text-white"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              gameRef.current?.setFiring(true);
+            }}
+            onPointerUp={() => gameRef.current?.setFiring(false)}
+            onPointerLeave={() => gameRef.current?.setFiring(false)}
+            onPointerCancel={() => gameRef.current?.setFiring(false)}
+          >
+            Fire
+          </button>
+          <button
+            type="button"
             className="pointer-events-auto absolute right-3 bottom-12 h-14 min-w-[5.5rem] rounded-full bg-[#f6b24a] px-4 text-sm font-semibold text-[#1b140c]"
             onClick={() => gameRef.current?.toggleGun()}
           >
             {hud?.gun === 'shotgun' ? 'Shotgun' : 'Pistol'}
           </button>
-          {!over && !offers ? <p className="absolute bottom-4 left-3 right-28 text-xs text-[#c8bfb2]">Drag through the jungle. Tap the gun to switch. It hunts on its own.</p> : null}
+          {!over && !offers ? <p className="absolute bottom-4 left-24 right-28 text-center text-xs text-[#c8bfb2]">Drag to walk. Hold Fire. Only the lamp cuts the dark.</p> : null}
       </div>
       {offers ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">
