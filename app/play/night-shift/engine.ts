@@ -7,22 +7,25 @@ export type NightHud = {
   level: number;
   kills: number;
   score: number;
+  gun: "pistol" | "shotgun";
 };
 
 export type Offer = { id: string; name: string; detail: string };
 
 type Kind = "wolf" | "bat" | "boar";
-type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind };
+type Gun = "pistol" | "shotgun";
+type SpriteName = "hero" | "hero-shot" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
+type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number };
 type Gem = { x: number; y: number; v: number };
 
 const OFFERS: Offer[] = [
-  { id: "dmg", name: "Heavier spark", detail: "Each shot hits harder" },
-  { id: "rate", name: "Quicker wick", detail: "The lantern fires faster" },
+  { id: "dmg", name: "Harder rounds", detail: "Each shot hits harder" },
+  { id: "rate", name: "Faster trigger", detail: "Both guns fire quicker" },
   { id: "speed", name: "Lighter boots", detail: "Move further between bites" },
   { id: "coat", name: "Thicker coat", detail: "More life, and a heal" },
-  { id: "reach", name: "Wider lantern", detail: "See and pull sparks from further" },
-  { id: "fan", name: "Side sparks", detail: "A second shot flies beside the first" },
+  { id: "reach", name: "Longer beam", detail: "See further and pull sparks from further" },
+  { id: "fan", name: "Extra barrel", detail: "One more shot flies with the rest" },
 ];
 
 export class NightShift {
@@ -32,8 +35,15 @@ export class NightShift {
   private mode: "play" | "pick" | "pause" | "over" = "play";
   private w = 1;
   private h = 1;
-  private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 2, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1 };
-  private sprites: Partial<Record<"hero" | Kind, HTMLImageElement>> = {};
+  private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 0, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1, aim: 0 };
+  private sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
+  private gun: Gun = "pistol";
+  private rateMul = 1;
+  private flash = 0;
+  private walk = 0;
+  private voices: Record<string, HTMLAudioElement[]> = {};
+  private armed = false;
+  private voiceAt = 0;
   private enemies: Enemy[] = [];
   private bullets: Bullet[] = [];
   private gems: Gem[] = [];
@@ -43,13 +53,10 @@ export class NightShift {
   private spawnT = 0.4;
   private time = 0;
   private xp = 0;
-  private xpNeed = 6;
+  private xpNeed = 18;
   private level = 1;
   private kills = 0;
   private pointer = -1;
-  private audio: AudioContext | null = null;
-  private shot: AudioBuffer | null = null;
-  private shotAt = 0;
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -66,6 +73,7 @@ export class NightShift {
     this.player.x = this.w / 2;
     this.player.y = this.h / 2;
     this.loadSprites();
+    this.prepAudio();
     for (const kind of ["wolf", "bat", "boar", "wolf", "bat", "wolf"] as const) this.spawn(kind);
     this.bind();
     this.push();
@@ -91,11 +99,22 @@ export class NightShift {
     if (this.mode === "pause") this.mode = "play";
   }
 
+  setGun(gun: Gun) {
+    this.arm();
+    this.gun = gun;
+    this.fireT = 0.05;
+    this.push();
+  }
+
+  toggleGun() {
+    this.setGun(this.gun === "pistol" ? "shotgun" : "pistol");
+  }
+
   choose(id: string) {
     if (this.mode !== "pick") return;
     const p = this.player;
     if (id === "dmg") p.damage += 1;
-    if (id === "rate") p.fire = Math.max(0.12, p.fire * 0.82);
+    if (id === "rate") this.rateMul = Math.min(2.3, this.rateMul * 1.18);
     if (id === "speed") p.speed += 22;
     if (id === "coat") {
       p.maxHp += 25;
@@ -121,6 +140,8 @@ export class NightShift {
 
   private onKeyDown = (event: KeyboardEvent) => {
     this.keys.add(event.code);
+    if (event.code === "Digit1") this.setGun("pistol");
+    if (event.code === "Digit2") this.setGun("shotgun");
     if (event.code === "Escape" && this.mode === "play") this.pause();
     else if (event.code === "Escape" && this.mode === "pause") this.resume();
   };
@@ -131,7 +152,7 @@ export class NightShift {
 
   private onDown = (event: PointerEvent) => {
     if (this.mode !== "play") return;
-    this.unlock();
+    this.arm();
     this.pointer = event.pointerId;
     const point = this.local(event);
     this.stick.on = true;
@@ -206,6 +227,11 @@ export class NightShift {
       mx /= mag;
       my /= mag;
     }
+    if (mag > 0.12) {
+      p.aim = Math.atan2(my, mx);
+      this.walk += dt * 11;
+    }
+    this.flash = Math.max(0, this.flash - dt);
     p.x = Math.min(this.w - 18, Math.max(18, p.x + mx * p.speed * dt));
     p.y = Math.min(this.h - 18, Math.max(18, p.y + my * p.speed * dt));
     p.hurt = Math.max(0, p.hurt - dt);
@@ -223,6 +249,7 @@ export class NightShift {
       const dist = Math.hypot(dx, dy) || 1;
       enemy.x += (dx / dist) * enemy.speed * dt;
       enemy.y += (dy / dist) * enemy.speed * dt;
+      enemy.gait += dt * (enemy.kind === "bat" ? 16 : 9);
       if (dist < 16 + enemy.r && p.hurt <= 0) {
         p.hp -= enemy.elite ? 16 : 8;
         p.hurt = 0.45;
@@ -242,8 +269,9 @@ export class NightShift {
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
         if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.r + 4) {
-          enemy.hp -= p.damage;
+          enemy.hp -= (this.gun === "shotgun" ? 2 : 3) + p.damage;
           bullet.life = 0;
+          this.cry(enemy.kind);
           if (enemy.hp <= 0) this.drop(enemy);
           break;
         }
@@ -267,7 +295,7 @@ export class NightShift {
     if (this.xp >= this.xpNeed) {
       this.xp -= this.xpNeed;
       this.level += 1;
-      this.xpNeed += 2;
+      this.xpNeed += 8;
       this.mode = "pick";
       this.hooks.onPick(this.rollOffers());
     }
@@ -277,7 +305,7 @@ export class NightShift {
   private shoot() {
     const p = this.player;
     let nearest: Enemy | null = null;
-    let best = (150 + p.magnet) ** 2;
+    let best = (170 + p.magnet) ** 2;
     for (const enemy of this.enemies) {
       const d = (enemy.x - p.x) ** 2 + (enemy.y - p.y) ** 2;
       if (d < best) {
@@ -285,16 +313,28 @@ export class NightShift {
         nearest = enemy;
       }
     }
-    this.fireT = p.fire;
+    const base = this.gun === "pistol" ? 0.28 : 0.74;
+    this.fireT = Math.max(0.12, base / this.rateMul);
     if (!nearest) return;
     const ang = Math.atan2(nearest.y - p.y, nearest.x - p.x);
-    const count = p.shots;
-    for (let i = 0; i < count; i++) {
-      const spread = count === 1 ? 0 : (i - (count - 1) / 2) * 0.22;
+    p.aim = ang;
+    const pellets = this.gun === "shotgun" ? 4 + p.shots : p.shots;
+    const step = this.gun === "shotgun" ? 0.14 : 0.16;
+    const speed = this.gun === "shotgun" ? 460 : 620;
+    const life = this.gun === "shotgun" ? 0.32 : 0.48;
+    for (let i = 0; i < pellets; i++) {
+      const spread = pellets === 1 ? 0 : (i - (pellets - 1) / 2) * step;
       const a = ang + spread;
-      this.bullets.push({ x: p.x, y: p.y, vx: Math.cos(a) * 340, vy: Math.sin(a) * 340, life: 0.7 });
+      this.bullets.push({
+        x: p.x + Math.cos(a) * 20,
+        y: p.y - 8 + Math.sin(a) * 20,
+        vx: Math.cos(a) * speed,
+        vy: Math.sin(a) * speed,
+        life,
+      });
     }
-    this.tick();
+    this.flash = 0.07;
+    this.play(this.gun, this.gun === "shotgun" ? 0.62 : 0.48);
   }
 
   private spawn(force?: Kind) {
@@ -314,18 +354,19 @@ export class NightShift {
       tint: kind === "boar" ? "#e85d6c" : kind === "bat" ? "#c4b6ff" : "#b7a4e0",
       elite: kind === "boar",
       kind,
+      gait: Math.random() * 6,
     });
   }
 
   private loadSprites() {
-    for (const name of ["hero", "wolf", "bat", "boar"] as const) {
+    for (const name of ["hero", "hero-shot", "wolf", "wolf-b", "bat", "bat-b", "boar", "boar-b"] as const) {
       const img = new Image();
       img.src = `/night/${name}.png`;
       this.sprites[name] = img;
     }
   }
 
-  private stamp(name: "hero" | Kind, x: number, y: number, height: number, flip: boolean) {
+  private stamp(name: SpriteName, x: number, y: number, height: number, flip: boolean, rot = 0) {
     const ctx = this.ctx;
     ctx.fillStyle = "rgba(0,0,0,0.38)";
     ctx.beginPath();
@@ -336,6 +377,7 @@ export class NightShift {
     const width = height * (img.naturalWidth / img.naturalHeight);
     ctx.save();
     ctx.translate(x, y);
+    ctx.rotate(rot);
     if (flip) ctx.scale(-1, 1);
     ctx.drawImage(img, -width / 2, -height / 2, width, height);
     ctx.restore();
@@ -356,6 +398,7 @@ export class NightShift {
   private finish() {
     this.mode = "over";
     this.player.hp = 0;
+    this.cry("death", true);
     this.hooks.onOver({
       score: this.score(),
       kills: this.kills,
@@ -378,6 +421,7 @@ export class NightShift {
       level: this.level,
       kills: this.kills,
       score: this.score(),
+      gun: this.gun,
     });
   }
 
@@ -401,13 +445,37 @@ export class NightShift {
       ctx.lineTo(this.w, y);
       ctx.stroke();
     }
-    const light = ctx.createRadialGradient(p.x, p.y, 10, p.x, p.y, 90 + p.magnet * 0.35);
-    light.addColorStop(0, "rgba(246,178,74,0.28)");
+    const light = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, 70);
+    light.addColorStop(0, "rgba(246,178,74,0.12)");
     light.addColorStop(1, "rgba(246,178,74,0)");
     ctx.fillStyle = light;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 90 + p.magnet * 0.35, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, 70, 0, Math.PI * 2);
     ctx.fill();
+    const hx = p.x;
+    const hy = p.y - 28;
+    const lamp = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
+    lamp.addColorStop(0, "rgba(255,228,160,0.9)");
+    lamp.addColorStop(1, "rgba(255,228,160,0)");
+    ctx.fillStyle = lamp;
+    ctx.beginPath();
+    ctx.arc(hx, hy, 34, 0, Math.PI * 2);
+    ctx.fill();
+    const reach = 120 + p.magnet;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(p.aim);
+    const beam = ctx.createLinearGradient(0, 0, reach, 0);
+    beam.addColorStop(0, "rgba(255,206,120,0.42)");
+    beam.addColorStop(1, "rgba(255,206,120,0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(reach, -reach * 0.22);
+    ctx.lineTo(reach, reach * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
     for (const gem of this.gems) {
       ctx.fillStyle = "#f6b24a";
       ctx.beginPath();
@@ -421,7 +489,9 @@ export class NightShift {
       const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
       ctx.globalAlpha = Math.max(0.35, 1 - dist / (280 + p.magnet));
       const size = enemy.kind === "boar" ? 78 : enemy.kind === "bat" ? 58 : 64;
-      const drew = this.stamp(enemy.kind, enemy.x, enemy.y, size, p.x < enemy.x);
+      const bob = Math.sin(enemy.gait) * (enemy.kind === "bat" ? 9 : 5);
+      const rot = Math.sin(enemy.gait) * (enemy.kind === "bat" ? 0.1 : 0.14);
+      const drew = this.stamp(this.frameOf(enemy), enemy.x, enemy.y - bob, size, p.x > enemy.x, rot);
       if (!drew) {
         ctx.fillStyle = enemy.tint;
         ctx.beginPath();
@@ -437,13 +507,24 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    if (!this.stamp("hero", p.x, p.y, 84, p.face < 0)) {
+    const stepping = Math.abs(Math.sin(this.walk)) > 0.2 && (this.stick.on || this.keys.size > 0);
+    const bob = stepping ? Math.abs(Math.sin(this.walk)) * 5 : 0;
+    const hero = this.gun === "shotgun" ? "hero-shot" : "hero";
+    if (!this.stamp(hero, p.x, p.y - bob, 90, p.face > 0, stepping ? Math.sin(this.walk) * 0.06 : 0)) {
       ctx.fillStyle = "#4a3424";
       ctx.beginPath();
       ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    if (this.flash > 0) {
+      const fx = p.x + Math.cos(p.aim) * 34;
+      const fy = p.y - 10 + Math.sin(p.aim) * 34;
+      ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.07})`;
+      ctx.beginPath();
+      ctx.arc(fx, fy, this.gun === "shotgun" ? 11 : 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (this.stick.on) {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
       ctx.beginPath();
@@ -456,32 +537,56 @@ export class NightShift {
     }
   }
 
-  private unlock() {
-    if (this.audio) return;
-    const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.audio = new Ctx();
-    const rate = this.audio.sampleRate;
-    const len = Math.floor(rate * 0.05);
-    const buf = this.audio.createBuffer(1, len, rate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      const t = i / rate;
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-t * 60);
-    }
-    this.shot = buf;
+  private frameOf(enemy: Enemy): SpriteName {
+    const alt = Math.sin(enemy.gait) > 0 ? (`${enemy.kind}-b` as SpriteName) : enemy.kind;
+    const img = this.sprites[alt];
+    if (img?.complete && img.naturalWidth) return alt;
+    return enemy.kind;
   }
 
-  private tick() {
-    if (!this.audio || !this.shot) return;
+  private prepAudio() {
+    for (const name of ["pistol", "shotgun", "wolf", "bat", "boar", "death"]) {
+      const base = new Audio(`/night/sfx/${name}.wav`);
+      base.preload = "auto";
+      this.voices[name] = [base];
+    }
+  }
+
+  private arm() {
+    if (this.armed) return;
+    this.armed = true;
+    for (const list of Object.values(this.voices)) {
+      const node = list[0];
+      if (!node) continue;
+      node.volume = 0;
+      void node.play().then(() => {
+        node.pause();
+        node.currentTime = 0;
+      }).catch(() => undefined);
+    }
+  }
+
+  private play(name: string, volume: number) {
+    const list = this.voices[name];
+    if (!list?.[0]) return;
+    let node = list.find((item) => item.paused || item.ended);
+    if (!node) {
+      node = list[0].cloneNode(true) as HTMLAudioElement;
+      if (list.length < 4) list.push(node);
+    }
+    node.volume = volume;
+    try {
+      node.currentTime = 0;
+    } catch {
+      /* not ready yet */
+    }
+    void node.play().catch(() => undefined);
+  }
+
+  private cry(name: string, force = false) {
     const now = performance.now();
-    if (now - this.shotAt < 70) return;
-    this.shotAt = now;
-    const src = this.audio.createBufferSource();
-    src.buffer = this.shot;
-    const gain = this.audio.createGain();
-    gain.gain.value = 0.18;
-    src.connect(gain);
-    gain.connect(this.audio.destination);
-    src.start();
+    if (!force && now - this.voiceAt < 110) return;
+    this.voiceAt = now;
+    this.play(name, name === "death" ? 0.75 : 0.55);
   }
 }

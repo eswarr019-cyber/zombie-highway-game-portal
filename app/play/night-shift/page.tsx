@@ -89,7 +89,14 @@ export default function NightShiftPage() {
             {paused ? 'Resume' : 'Pause'}
           </button>
         </div>
-        {!over && !offers ? <p className="absolute bottom-4 left-0 right-0 text-center text-xs text-[#c8bfb2]">Drag anywhere to move. The lantern shoots for you.</p> : null}
+          <button
+            type="button"
+            className="pointer-events-auto absolute right-3 bottom-12 h-14 min-w-[5.5rem] rounded-full bg-[#f6b24a] px-4 text-sm font-semibold text-[#1b140c]"
+            onClick={() => gameRef.current?.toggleGun()}
+          >
+            {hud?.gun === 'shotgun' ? 'Shotgun' : 'Pistol'}
+          </button>
+          {!over && !offers ? <p className="absolute bottom-4 left-3 right-28 text-xs text-[#c8bfb2]">Drag to walk. Tap the gun to switch. It fires on its own.</p> : null}
       </div>
       {offers ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">
