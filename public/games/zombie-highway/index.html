@@ -10,48 +10,48 @@
     canvas { display: block; }
     #ui {
       position: absolute; top: 10px; left: 10px; color: #fff;
-      font-size: 14px; text-shadow: 0 1px 2px #000; z-index: 10; pointer-events: none;
+      font-size: 13px; text-shadow: 0 1px 2px #000; z-index: 10; pointer-events: none;
     }
-    .bar-bg { width: 140px; height: 8px; background: #334155; border-radius: 4px; margin: 2px 0 6px; overflow: hidden; }
-    .bar { height: 100%; transition: width 0.15s; }
+    .bar-bg { width: 130px; height: 7px; background: #334155; border-radius: 4px; margin: 1px 0 5px; overflow: hidden; }
+    .bar { height: 100%; }
     #healthBar { background: #22c55e; }
     #fuelBar { background: #f59e0b; }
     #start, #gameover {
-      position: absolute; inset: 0; background: rgba(0,0,0,0.82);
+      position: absolute; inset: 0; background: rgba(0,0,0,0.85);
       display: flex; flex-direction: column; align-items: center; justify-content: center;
       color: #fff; text-align: center; z-index: 30;
     }
-    #start h1 { font-size: 32px; margin-bottom: 8px; background: linear-gradient(to right, #ef4444, #f97316); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    #start p { margin-bottom: 20px; color: #cbd5e1; }
+    #start h1 { font-size: 30px; margin-bottom: 6px; background: linear-gradient(to right, #ef4444, #f97316); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    #start p { margin-bottom: 18px; color: #cbd5e1; font-size: 14px; }
     #start button, #gameover button {
-      padding: 14px 36px; font-size: 18px; background: #dc2626; color: #fff; border: none; border-radius: 12px;
+      padding: 13px 34px; font-size: 17px; background: #dc2626; color: #fff; border: none; border-radius: 12px;
     }
     #controls {
-      position: absolute; bottom: 16px; left: 0; right: 0;
-      display: flex; justify-content: space-between; padding: 0 16px; z-index: 20;
+      position: absolute; bottom: 14px; left: 0; right: 0;
+      display: flex; justify-content: space-between; padding: 0 14px; z-index: 20;
     }
     #controls button, #shootLeft, #shootRight {
-      width: 72px; height: 72px; border-radius: 50%; border: none;
-      background: rgba(255,255,255,0.18); color: #fff; font-size: 24px;
+      width: 70px; height: 70px; border-radius: 50%; border: none;
+      background: rgba(255,255,255,0.2); color: #fff; font-size: 22px;
     }
     #shootLeft, #shootRight {
-      position: absolute; bottom: 100px; width: 64px; height: 64px;
-      background: rgba(220,38,38,0.75); font-size: 13px; font-weight: bold;
+      position: absolute; bottom: 96px; width: 62px; height: 62px;
+      background: rgba(220,38,38,0.8); font-size: 12px; font-weight: bold;
     }
-    #shootLeft { left: 20px; }
-    #shootRight { right: 20px; }
+    #shootLeft { left: 18px; }
+    #shootRight { right: 18px; }
   </style>
 </head>
 <body>
   <div id="ui" style="display:none">
-    <div>Distance: <span id="miles">0</span> m</div>
+    <div>Dist: <span id="miles">0</span>m</div>
     <div>Score: <span id="score">0</span></div>
     <div>Kills: <span id="kills">0</span></div>
     <div>Health: <span id="health">100</span></div>
     <div class="bar-bg"><div id="healthBar" class="bar" style="width:100%"></div></div>
     <div>Fuel: <span id="fuel">100</span></div>
     <div class="bar-bg"><div id="fuelBar" class="bar" style="width:100%"></div></div>
-    <div>Latched: <span id="latched">0</span></div>
+    <div>Ammo: <span id="ammo">12</span>  |  Latched: <span id="latched">0</span></div>
   </div>
 
   <div id="controls" style="display:none">
@@ -63,13 +63,13 @@
 
   <div id="start">
     <h1>ZOMBIE HIGHWAY</h1>
-    <p>Survive the apocalypse. Shoot or scrape them off. Watch your fuel!</p>
+    <p>Drive, shoot the sides, scrape them off. Watch fuel & health.</p>
     <button id="playBtn">PLAY</button>
   </div>
 
   <div id="gameover" style="display:none">
-    <h1 style="font-size:34px;margin-bottom:10px">GAME OVER</h1>
-    <p id="finalscore" style="font-size:16px;margin-bottom:16px"></p>
+    <h1 style="font-size:32px;margin-bottom:8px">GAME OVER</h1>
+    <p id="finalscore" style="font-size:15px;margin-bottom:14px"></p>
     <button id="retryBtn">RETRY</button>
   </div>
 
