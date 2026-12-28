@@ -19,25 +19,19 @@ export default function ZombieHighwayPlay() {
   if (!ready) return <div className="min-h-screen flex items-center justify-center bg-black text-white">Loading...</div>;
 
   return (
-    <div className="min-h-screen bg-black flex flex-col">
-      <header className="absolute top-0 left-0 right-0 z-10 p-3 flex justify-between items-center bg-black/40 backdrop-blur">
-        <span className="font-black text-transparent bg-clip-text bg-gradient-to-r from-red-500 to-orange-400 text-lg">
-          DEADLANE
-        </span>
-        <button
-          onClick={() => router.push('/dashboard')}
-          className="px-4 py-2 bg-slate-800/80 hover:bg-slate-700 rounded-lg text-sm text-white"
-        >
-          Back
-        </button>
-      </header>
-
+    <div className="relative h-screen w-screen overflow-hidden bg-black">
       <iframe
         src="/games/zombie-highway/index.html"
-        className="flex-1 w-full h-screen border-0"
-        allow="fullscreen"
+        className="absolute inset-0 h-full w-full border-0"
+        allow="autoplay; fullscreen"
         title="Zombie Highway Survival"
       />
+      <button
+        onClick={() => router.push('/dashboard')}
+        className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-3 py-1.5 text-xs font-semibold text-white"
+      >
+        Back
+      </button>
     </div>
   );
 }
