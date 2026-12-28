@@ -1,3 +1,5 @@
+export type GunId = "pistol" | "revolver" | "shotgun" | "rifle" | "smg";
+
 export type NightHud = {
   time: number;
   hp: number;
@@ -7,17 +9,50 @@ export type NightHud = {
   level: number;
   kills: number;
   score: number;
-  gun: "pistol" | "shotgun";
+  gun: GunId;
+  gunName: string;
+  trigger: "semi" | "auto";
+  place: string;
 };
 
 export type Offer = { id: string; name: string; detail: string };
 
 type Kind = "wolf" | "bat" | "boar";
-type Gun = "pistol" | "shotgun";
-type SpriteName = "hero" | "hero-step" | "hero-shot" | "hero-shot-step" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
+type SpriteName = "hero" | "hero-step" | "hero-shot" | "hero-shot-step" | "hero-revolver" | "hero-rifle" | "hero-smg" | "wolf" | "wolf-b" | "bat" | "bat-b" | "boar" | "boar-b";
 type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind; gait: number; vx: number; vy: number };
-type Bullet = { x: number; y: number; vx: number; vy: number; life: number };
+type Bullet = { x: number; y: number; vx: number; vy: number; life: number; dmg: number; r: number; color: string };
 type Gem = { x: number; y: number; v: number };
+type PlaceId = "jungle" | "ruins" | "marsh" | "ridge";
+
+const GUNS: {
+  id: GunId;
+  name: string;
+  trigger: "semi" | "auto";
+  delay: number;
+  pellets: number;
+  spread: number;
+  speed: number;
+  life: number;
+  damage: number;
+  volume: number;
+  flash: number;
+  color: string;
+  radius: number;
+  look: SpriteName;
+}[] = [
+  { id: "pistol", name: "Pistol", trigger: "semi", delay: 0.18, pellets: 1, spread: 0.012, speed: 760, life: 0.4, damage: 3, volume: 0.55, flash: 6, color: "#ffe7a8", radius: 2.2, look: "hero" },
+  { id: "revolver", name: "Revolver", trigger: "semi", delay: 0.48, pellets: 1, spread: 0.02, speed: 640, life: 0.46, damage: 8, volume: 0.7, flash: 9, color: "#ffd27a", radius: 3.1, look: "hero-revolver" },
+  { id: "shotgun", name: "Shotgun", trigger: "semi", delay: 0.9, pellets: 7, spread: 0.12, speed: 470, life: 0.26, damage: 2, volume: 0.78, flash: 13, color: "#ffe08a", radius: 2.4, look: "hero-shot" },
+  { id: "rifle", name: "Rifle", trigger: "semi", delay: 0.62, pellets: 1, spread: 0.004, speed: 1100, life: 0.72, damage: 9, volume: 0.66, flash: 5, color: "#fff6cf", radius: 1.8, look: "hero-rifle" },
+  { id: "smg", name: "SMG", trigger: "auto", delay: 0.08, pellets: 1, spread: 0.05, speed: 700, life: 0.32, damage: 2, volume: 0.42, flash: 5, color: "#ffe1a0", radius: 2, look: "hero-smg" },
+];
+
+const PLACES: { id: PlaceId; name: string; wash: string; sky: string }[] = [
+  { id: "jungle", name: "Black Jungle", wash: "rgba(8,18,10,0.34)", sky: "#101a12" },
+  { id: "ruins", name: "Stone Ruin", wash: "rgba(10,14,24,0.42)", sky: "#12151c" },
+  { id: "marsh", name: "Reed Marsh", wash: "rgba(4,18,16,0.4)", sky: "#0c1614" },
+  { id: "ridge", name: "Dust Ridge", wash: "rgba(24,14,8,0.36)", sky: "#1a120c" },
+];
 
 const OFFERS: Offer[] = [
   { id: "dmg", name: "Harder rounds", detail: "Each shot hits harder" },
@@ -37,11 +72,13 @@ export class NightShift {
   private h = 1;
   private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 0, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1, aim: 0 };
   private sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
-  private props: Partial<Record<"ground" | "tree" | "fern" | "vine", HTMLImageElement>> = {};
-  private gun: Gun = "pistol";
+  private props: Partial<Record<"ground" | "ruins" | "marsh" | "ridge" | "tree" | "fern" | "vine", HTMLImageElement>> = {};
+  private gun: GunId = "pistol";
   private rateMul = 1;
   private flash = 0;
   private firing = false;
+  private shotQueued = false;
+  private spray = 0;
   private wish = { x: 0, y: 0 };
   private flow = { x: 0, y: 0 };
   private shade: HTMLCanvasElement | null = null;
@@ -107,16 +144,23 @@ export class NightShift {
     if (this.mode === "pause") this.mode = "play";
   }
 
-  setGun(gun: Gun) {
+  setGun(gun: GunId) {
     this.arm();
     this.gun = gun;
     this.fireT = 0.05;
+    this.shotQueued = false;
     this.push();
   }
 
   setFiring(on: boolean) {
     if (on) this.arm();
-    this.firing = on && this.mode === "play";
+    const next = on && this.mode === "play";
+    if (next && !this.firing) this.shotQueued = true;
+    this.firing = next;
+  }
+
+  private gunSpec() {
+    return GUNS.find((gun) => gun.id === this.gun) ?? GUNS[0];
   }
 
   nudge(x: number, y: number) {
@@ -133,7 +177,8 @@ export class NightShift {
   }
 
   toggleGun() {
-    this.setGun(this.gun === "pistol" ? "shotgun" : "pistol");
+    const index = GUNS.findIndex((gun) => gun.id === this.gun);
+    this.setGun(GUNS[(index + 1) % GUNS.length].id);
   }
 
   choose(id: string) {
@@ -170,8 +215,8 @@ export class NightShift {
       event.preventDefault();
       this.setFiring(true);
     }
-    if (event.code === "Digit1") this.setGun("pistol");
-    if (event.code === "Digit2") this.setGun("shotgun");
+    const picked = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(event.code);
+    if (picked >= 0) this.setGun(GUNS[picked].id);
     if (event.code === "Escape" && this.mode === "play") this.pause();
     else if (event.code === "Escape" && this.mode === "pause") this.resume();
   };
@@ -247,7 +292,9 @@ export class NightShift {
     p.hurt = Math.max(0, p.hurt - dt);
     this.time += dt;
     this.fireT = Math.max(0, this.fireT - dt);
-    if (this.firing && this.fireT <= 0) this.shoot();
+    const spec = this.gunSpec();
+    this.spray = this.firing && spec.trigger === "auto" ? Math.min(0.16, this.spray + dt * 0.22) : Math.max(0, this.spray - dt * 0.4);
+    if (this.fireT <= 0 && ((spec.trigger === "auto" && this.firing) || (spec.trigger === "semi" && this.shotQueued))) this.shoot();
     this.spawnT -= dt;
     if (this.spawnT <= 0) {
       this.spawn();
@@ -300,7 +347,7 @@ export class NightShift {
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
         if (Math.hypot(bullet.x - enemy.x, bullet.y - enemy.y) < enemy.r + 4) {
-          enemy.hp -= (this.gun === "shotgun" ? 2 : 3) + p.damage;
+          enemy.hp -= bullet.dmg + p.damage;
           bullet.life = 0;
           this.cry(enemy.kind);
           if (enemy.hp <= 0) this.drop(enemy);
@@ -336,26 +383,28 @@ export class NightShift {
 
   private shoot() {
     const p = this.player;
-    const base = this.gun === "pistol" ? 0.28 : 0.74;
-    this.fireT = Math.max(0.12, base / this.rateMul);
+    const spec = this.gunSpec();
+    this.fireT = Math.max(0.05, spec.delay / this.rateMul);
+    this.shotQueued = false;
     const ang = p.aim;
-    const pellets = this.gun === "shotgun" ? 4 + p.shots : p.shots;
-    const step = this.gun === "shotgun" ? 0.14 : 0.16;
-    const speed = this.gun === "shotgun" ? 460 : 620;
-    const life = this.gun === "shotgun" ? 0.32 : 0.48;
+    const pellets = spec.id === "shotgun" ? spec.pellets + Math.max(0, p.shots - 1) : spec.pellets;
+    const kick = spec.trigger === "auto" ? this.spray : 0;
     for (let i = 0; i < pellets; i++) {
-      const spread = pellets === 1 ? 0 : (i - (pellets - 1) / 2) * step;
-      const a = ang + spread;
+      const spread = pellets === 1 ? (Math.random() - 0.5) * spec.spread : (i - (pellets - 1) / 2) * spec.spread;
+      const a = ang + spread + (Math.random() - 0.5) * kick;
       this.bullets.push({
-        x: p.x + Math.cos(a) * 20,
-        y: p.y - 8 + Math.sin(a) * 20,
-        vx: Math.cos(a) * speed,
-        vy: Math.sin(a) * speed,
-        life,
+        x: p.x + Math.cos(a) * 22,
+        y: p.y - 8 + Math.sin(a) * 22,
+        vx: Math.cos(a) * spec.speed,
+        vy: Math.sin(a) * spec.speed,
+        life: spec.life,
+        dmg: spec.damage,
+        r: spec.radius,
+        color: spec.color,
       });
     }
-    this.flash = 0.07;
-    this.play(this.gun, this.gun === "shotgun" ? 0.62 : 0.48);
+    this.flash = 0.06;
+    this.play(spec.id, spec.volume);
   }
 
   private spawn(force?: Kind) {
@@ -383,14 +432,14 @@ export class NightShift {
   }
 
   private loadSprites() {
-    for (const name of ["hero", "hero-step", "hero-shot", "hero-shot-step", "wolf", "wolf-b", "bat", "bat-b", "boar", "boar-b"] as const) {
+    for (const name of ["hero", "hero-step", "hero-shot", "hero-shot-step", "hero-revolver", "hero-rifle", "hero-smg", "wolf", "wolf-b", "bat", "bat-b", "boar", "boar-b"] as const) {
       const img = new Image();
       img.src = `/night/${name}.png`;
       this.sprites[name] = img;
     }
-    for (const name of ["ground", "tree", "fern", "vine"] as const) {
+    for (const name of ["ground", "ruins", "marsh", "ridge", "tree", "fern", "vine"] as const) {
       const img = new Image();
-      img.src = name === "ground" ? "/night/ground.jpg" : `/night/${name}.png`;
+      img.src = name === "tree" || name === "fern" || name === "vine" ? `/night/${name}.png` : name === "ground" ? "/night/ground.jpg" : `/night/${name}.jpg`;
       this.props[name] = img;
     }
   }
@@ -415,12 +464,18 @@ export class NightShift {
     this.ctx.drawImage(img, x - width / 2, y - height, width, height);
   }
 
+  private place() {
+    const span = Math.hypot(this.player.x, this.player.y);
+    return PLACES[Math.floor(span / 980) % PLACES.length];
+  }
+
   private drawJungle() {
     const ctx = this.ctx;
     const p = this.player;
-    ctx.fillStyle = "#101a12";
+    const here = this.place();
+    ctx.fillStyle = here.sky;
     ctx.fillRect(0, 0, this.w, this.h);
-    const ground = this.props.ground;
+    const ground = this.props[here.id === "jungle" ? "ground" : here.id];
     const tile = 280;
     if (ground?.complete && ground.naturalWidth) {
       const x0 = Math.floor((p.x - this.w / 2) / tile) * tile;
@@ -431,7 +486,7 @@ export class NightShift {
         }
       }
     }
-    ctx.fillStyle = "rgba(8, 18, 10, 0.34)";
+    ctx.fillStyle = here.wash;
     ctx.fillRect(0, 0, this.w, this.h);
   }
 
@@ -451,13 +506,18 @@ export class NightShift {
         if ((wy >= p.y) !== inFront) continue;
         const px = this.sx(wx);
         const py = this.sy(wy);
-        if (n > 0.8) this.drawProp("tree", px, py, 168 * s);
-        else if (n > 0.64) this.drawProp("fern", px, py + 8, 58 * s);
+        const place = this.place().id;
+        const treeAt = place === "ruins" ? 0.9 : place === "ridge" ? 0.86 : 0.8;
+        const fernAt = place === "marsh" ? 0.5 : place === "ridge" ? 0.72 : 0.64;
+        if (n > treeAt) this.drawProp("tree", px, py, (place === "ruins" ? 120 : 168) * s);
+        else if (n > fernAt) this.drawProp("fern", px, py + 8, 58 * s);
       }
     }
   }
 
   private drawVines() {
+    const here = this.place().id;
+    if (here === "ruins" || here === "ridge") return;
     const vine = this.props.vine;
     if (!vine?.complete || !vine.naturalWidth) return;
     const gap = 160;
@@ -580,6 +640,9 @@ export class NightShift {
       kills: this.kills,
       score: this.score(),
       gun: this.gun,
+      gunName: this.gunSpec().name,
+      trigger: this.gunSpec().trigger,
+      place: this.place().name,
     });
   }
 
@@ -619,9 +682,11 @@ export class NightShift {
     const wave = Math.sin(this.walk);
     const lift = moving ? wave * wave : 0;
     const s = this.scale();
-    const hero = this.gun === "shotgun" ? "hero-shot" : "hero";
-    const stepName: SpriteName = this.gun === "shotgun" ? "hero-shot-step" : "hero-step";
-    const stepReady = !!this.sprites[stepName]?.complete && (this.sprites[stepName]?.naturalWidth ?? 0) > 0;
+    const spec = this.gunSpec();
+    const hero = spec.look;
+    const stepped = hero === "hero" || hero === "hero-shot";
+    const stepName: SpriteName = hero === "hero-shot" ? "hero-shot-step" : "hero-step";
+    const stepReady = stepped && !!this.sprites[stepName]?.complete && (this.sprites[stepName]?.naturalWidth ?? 0) > 0;
     const mix = moving && stepReady ? (wave + 1) / 2 : 0;
     const heroH = 78 * s;
     const px = this.w / 2;
@@ -652,7 +717,7 @@ export class NightShift {
       const fy = py - 10 + Math.sin(p.aim) * 34;
       ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.07})`;
       ctx.beginPath();
-      ctx.arc(fx, fy, this.gun === "shotgun" ? 11 : 6, 0, Math.PI * 2);
+      ctx.arc(fx, fy, spec.flash, 0, Math.PI * 2);
       ctx.fill();
     }
     this.drawPlants(true);
@@ -748,24 +813,25 @@ export class NightShift {
   private drawShots() {
     const ctx = this.ctx;
     const p = this.player;
+    const spec = this.gunSpec();
     for (const bullet of this.bullets) {
-      ctx.fillStyle = "#fff1c4";
+      ctx.fillStyle = bullet.color;
       ctx.beginPath();
-      ctx.arc(this.sx(bullet.x), this.sy(bullet.y), 2.6, 0, Math.PI * 2);
+      ctx.arc(this.sx(bullet.x), this.sy(bullet.y), bullet.r, 0, Math.PI * 2);
       ctx.fill();
     }
     if (this.flash > 0) {
       const fx = this.w / 2 + Math.cos(p.aim) * 34;
       const fy = this.h / 2 - 10 + Math.sin(p.aim) * 34;
-      ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.07})`;
+      ctx.fillStyle = `rgba(255,236,186,${this.flash / 0.06})`;
       ctx.beginPath();
-      ctx.arc(fx, fy, this.gun === "shotgun" ? 11 : 6, 0, Math.PI * 2);
+      ctx.arc(fx, fy, spec.flash, 0, Math.PI * 2);
       ctx.fill();
     }
   }
 
   private prepAudio() {
-    for (const name of ["pistol", "shotgun", "wolf", "bat", "boar", "death"]) {
+    for (const name of ["pistol", "revolver", "shotgun", "rifle", "smg", "wolf", "bat", "boar", "death"]) {
       const base = new Audio(`/night/sfx/${name}.wav`);
       base.preload = "auto";
       this.voices[name] = [base];

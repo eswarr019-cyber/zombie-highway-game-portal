@@ -111,7 +111,7 @@ export default function NightShiftPage() {
         <div className="absolute top-3 right-3 left-3 flex items-start justify-between gap-3">
           <div className="rounded-xl bg-black/55 px-3 py-2">
             <p className="text-3xl leading-none font-black">{minutes}</p>
-            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · lv {hud?.level ?? 1}</p>
+            <p className="text-[11px] text-[#c8bfb2]">{hud?.place ?? 'Black Jungle'} · {hud?.kills ?? 0} cleared</p>
             <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
               <div className="h-full bg-[#e85d4c]" style={{ width: `${Math.round(((hud?.hp ?? 0) / (hud?.maxHp || 1)) * 100)}%` }} />
             </div>
@@ -151,10 +151,11 @@ export default function NightShiftPage() {
           </button>
           <button
             type="button"
-            className="pointer-events-auto absolute right-3 bottom-6 h-12 min-w-[5.5rem] rounded-full bg-[#f6b24a] px-4 text-sm font-semibold text-[#1b140c]"
+            className="pointer-events-auto absolute right-3 bottom-6 flex h-14 min-w-[5.8rem] flex-col items-center justify-center rounded-full bg-[#f6b24a] px-3 text-sm leading-none font-semibold text-[#1b140c]"
             onClick={() => gameRef.current?.toggleGun()}
           >
-            {hud?.gun === 'shotgun' ? 'Shotgun' : 'Pistol'}
+            {hud?.gunName ?? 'Pistol'}
+            <span className="mt-0.5 block text-[10px] font-medium">{hud?.trigger === 'auto' ? 'Hold' : 'Tap once'}</span>
           </button>
       </div>
       {offers ? (
