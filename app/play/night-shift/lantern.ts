@@ -9,6 +9,10 @@ export type LanternHud = {
   mission: string;
   missionPct: number;
   tier: number;
+  form: string;
+  ember: number;
+  oil: number;
+  pulseRank: number;
 };
 
 export type LanternOffer = { id: string; name: string; detail: string };
@@ -24,19 +28,12 @@ export type RunReport = {
 
 type Kind = "shade" | "lunge" | "skitter";
 type Orb = { x: number; y: number; kind: "spark" | "surge" | "wick"; life: number };
-type Foe = { x: number; y: number; kind: Kind; hp: number; r: number; speed: number; mood: "hunt" | "wind" | "rush"; wind: number; dx: number; dy: number; gait: number };
+type Foe = { x: number; y: number; kind: Kind; hp: number; r: number; speed: number; mood: "hunt" | "wind" | "rush"; wind: number; dx: number; dy: number; gait: number; stun: number };
 type Mine = { x: number; y: number };
 type Floater = { x: number; y: number; text: string; life: number; color: string };
 type Mote = { a: number; d: number; s: number };
-
-const OFFERS: LanternOffer[] = [
-  { id: "beam", name: "Wider wick", detail: "The circle of light grows" },
-  { id: "slow", name: "Calmer flame", detail: "The lantern burns slower" },
-  { id: "boots", name: "Lighter step", detail: "Cross the dark faster" },
-  { id: "pulse", name: "Sharper pulse", detail: "The blast reaches further" },
-  { id: "magnet", name: "Hungry light", detail: "Sparks pull in from further" },
-  { id: "heart", name: "Spare oil", detail: "A rush of energy right now" },
-];
+type FormId = "round" | "spear" | "halo";
+type Aspect = "ember" | "oil" | "pulse";
 
 export class LanternGame {
   private ctx: CanvasRenderingContext2D;
@@ -58,6 +55,13 @@ export class LanternGame {
   private pulseBonus = 0;
   private magnetBonus = 0;
   private camp = { beam: 0, wick: 0, boots: 0, pulse: 0 };
+  private workshop = { glass: 0, flask: 0, bell: 0, reservoir: 0 };
+  private form: FormId = "round";
+  private aspect: Record<Aspect, number> = { ember: 0, oil: 0, pulse: 0 };
+  private lastSpent = false;
+  private emberT = 0;
+  private embers: { x: number; y: number; life: number }[] = [];
+  private wards: { x: number; y: number; life: number }[] = [];
   private time = 0;
   private score = 0;
   private combo = 1;
@@ -153,10 +157,8 @@ export class LanternGame {
 
   choose(id: string) {
     if (this.mode !== "pick") return;
-    if (id === "beam") this.radiusBonus += 26;
-    if (id === "slow") this.drainCut = Math.min(0.45, this.drainCut + 0.1);
+    if (id === "ember" || id === "oil" || id === "pulse") this.aspect[id] = Math.min(3, this.aspect[id] + 1);
     if (id === "boots") this.speedBonus += 18;
-    if (id === "pulse") this.pulseBonus += 28;
     if (id === "magnet") this.magnetBonus += 26;
     if (id === "heart") this.energy = Math.min(this.maxEnergy, this.energy + 35);
     this.mode = "play";
@@ -167,19 +169,21 @@ export class LanternGame {
   pulse() {
     if (this.mode !== "play" || this.ready > 0 || this.energy < 14) return;
     this.arm();
-    this.energy -= 14;
-    this.ready = Math.max(1.6, 4.1 - this.camp.pulse * 0.35);
+    this.energy -= 12;
+    this.ready = this.pulseDelay();
     this.ring = 0.42;
     this.ringR = 18;
-    const reach = 118 + this.pulseBonus + this.camp.pulse * 10;
+    const reach = 110 + (this.aspect.pulse >= 1 ? 46 : 0) + this.camp.pulse * 10 + this.pulseBonus;
     for (const foe of this.foes) {
       const dist = Math.hypot(foe.x - this.player.x, foe.y - this.player.y);
       if (dist > reach || dist < 1) continue;
       foe.hp -= 2;
+      if (this.aspect.pulse >= 2) foe.stun = 0.7;
       foe.x += ((foe.x - this.player.x) / dist) * 36;
       foe.y += ((foe.y - this.player.y) / dist) * 36;
       if (foe.hp <= 0) this.burn(foe);
     }
+    if (this.aspect.pulse >= 3) this.wards.push({ x: this.player.x, y: this.player.y, life: 6 });
     this.tone(180, 90, 0.22, "sawtooth", 0.08);
     this.push();
   }
@@ -193,6 +197,20 @@ export class LanternGame {
         boots: Math.min(5, camp.boots || 0),
         pulse: Math.min(5, camp.pulse || 0),
       };
+      const shop = JSON.parse(localStorage.getItem("lantern-workshop") || "{}") as Partial<typeof this.workshop>;
+      this.workshop = {
+        glass: shop.glass ? 1 : 0,
+        flask: shop.flask ? 1 : 0,
+        bell: shop.bell ? 1 : 0,
+        reservoir: Math.min(3, shop.reservoir || 0),
+      };
+      const form = localStorage.getItem("lantern-form");
+      if (form === "spear" || form === "halo" || form === "round") this.form = form;
+      this.aspect.ember = this.workshop.glass;
+      this.aspect.oil = this.workshop.flask;
+      this.aspect.pulse = this.workshop.bell;
+      this.maxEnergy = 100 + this.workshop.reservoir * 18;
+      this.energy = this.maxEnergy;
     } catch {
       /* first run */
     }
@@ -236,16 +254,23 @@ export class LanternGame {
     p.x += this.flow.x * speed * dt;
     p.y += this.flow.y * speed * dt;
     if (moving > 0.15) p.bob += dt * 8;
+    if (this.aspect.ember >= 3 && moving > 0.25) {
+      this.emberT -= dt;
+      if (this.emberT <= 0) {
+        this.emberT = 0.28;
+        this.embers.push({ x: p.x, y: p.y, life: 1.7 });
+      }
+    }
     if (Math.hypot(this.aimStick.x, this.aimStick.y) > 0.2) this.player.aim = Math.atan2(this.aimStick.y, this.aimStick.x);
     this.trail.unshift({ x: p.x, y: p.y });
     if (this.trail.length > 10) this.trail.pop();
 
-    const drain = (3.4 + this.time * 0.028) * (1 - this.drainCut) * (1 - this.camp.wick * 0.07);
+    let drain = (3.4 + this.time * 0.028) * (1 - this.drainCut) * (1 - this.camp.wick * 0.07);
+    if (this.aspect.oil >= 1) drain *= 0.8;
+    if (this.form === "halo") drain *= 1.16;
+    if (this.form === "spear") drain *= 1.05;
     this.energy -= drain * dt;
-    if (this.energy <= 0) {
-      this.finish();
-      return;
-    }
+    if (this.snuff()) return;
     this.time += dt;
     this.ready = Math.max(0, this.ready - dt);
     this.boost = Math.max(0, this.boost - dt);
@@ -278,7 +303,8 @@ export class LanternGame {
       if (orb.life < 0) continue;
       orb.life += dt;
       const dist = Math.hypot(orb.x - p.x, orb.y - p.y);
-      if (dist < pull) {
+      const reach = pull + (this.aspect.ember >= 2 && this.inBeam(orb.x, orb.y) ? 80 : 0);
+      if (dist < reach) {
         orb.x += ((p.x - orb.x) / dist) * 220 * dt;
         orb.y += ((p.y - orb.y) / dist) * 220 * dt;
       }
@@ -287,11 +313,26 @@ export class LanternGame {
     this.orbs = this.orbs.filter((orb) => orb.life >= 0);
 
     for (const foe of this.foes) {
-      const dx = p.x - foe.x;
-      const dy = p.y - foe.y;
+      foe.stun = Math.max(0, foe.stun - dt);
+      let tx = p.x;
+      let ty = p.y;
+      let nearest = Math.hypot(p.x - foe.x, p.y - foe.y);
+      for (const ward of this.wards) {
+        const away = Math.hypot(ward.x - foe.x, ward.y - foe.y);
+        if (away < nearest && away < 230) {
+          nearest = away;
+          tx = ward.x;
+          ty = ward.y;
+        }
+      }
+      const dx = tx - foe.x;
+      const dy = ty - foe.y;
       const dist = Math.hypot(dx, dy) || 1;
+      const touch = Math.hypot(p.x - foe.x, p.y - foe.y);
       foe.gait += dt * (foe.kind === "skitter" ? 7 : 3);
-      if (foe.mood === "rush") {
+      if (foe.stun > 0) {
+        /* frozen by the pulse */
+      } else if (foe.mood === "rush") {
         foe.wind -= dt;
         foe.x += foe.dx * foe.speed * 2.6 * dt;
         foe.y += foe.dy * foe.speed * 2.6 * dt;
@@ -316,16 +357,13 @@ export class LanternGame {
           foe.wind = 0.38;
         }
       }
-      if (dist < foe.r + 12 && p.hurt <= 0) {
+      if (touch < foe.r + 12 && p.hurt <= 0) {
         this.energy -= foe.kind === "lunge" && foe.mood === "rush" ? 22 : 14;
         this.combo = 1;
         p.hurt = 0.55;
         this.shake = 7;
         this.tone(90, 50, 0.16, "square", 0.07);
-        if (this.energy <= 0) {
-          this.finish();
-          return;
-        }
+        if (this.snuff()) return;
       }
     }
     this.foes = this.foes.filter((foe) => foe.hp > 0 && Math.hypot(foe.x - p.x, foe.y - p.y) < 900);
@@ -336,13 +374,14 @@ export class LanternGame {
         this.shake = 5;
         mine.x = 99999;
         this.tone(70, 40, 0.12, "square", 0.06);
-        if (this.energy <= 0) {
-          this.finish();
-          return;
-        }
+        if (this.snuff()) return;
       }
     }
     this.mines = this.mines.filter((mine) => Math.hypot(mine.x - p.x, mine.y - p.y) < 800);
+    for (const ember of this.embers) ember.life -= dt;
+    this.embers = this.embers.filter((ember) => ember.life > 0).slice(-16);
+    for (const ward of this.wards) ward.life -= dt;
+    this.wards = this.wards.filter((ward) => ward.life > 0).slice(-4);
     for (const floater of this.floaters) {
       floater.y -= dt * 18;
       floater.life -= dt;
@@ -351,8 +390,7 @@ export class LanternGame {
     this.missionTick();
     if (Math.floor(this.time / 40) >= this.offerAt && this.mode === "play") {
       this.mode = "pick";
-      const bag = [...OFFERS].sort(() => Math.random() - 0.5).slice(0, 3);
-      this.hooks.onOffer(bag);
+      this.hooks.onOffer(this.rollOffers());
     }
     this.push();
   }
@@ -395,6 +433,10 @@ export class LanternGame {
       this.energy = Math.min(this.maxEnergy, this.energy + 9);
       this.score += 10 * mul;
     }
+    if (this.aspect.ember >= 2 && this.inBeam(orb.x, orb.y)) {
+      this.energy = Math.min(this.maxEnergy, this.energy + 5);
+      this.score += 8;
+    }
     if (this.mission % 3 === 0) this.missionN += 1;
     this.tone(orb.kind === "surge" ? 880 : 640, orb.kind === "surge" ? 1200 : 920, 0.07, "sine", 0.05);
   }
@@ -405,6 +447,7 @@ export class LanternGame {
     this.score += 25 * this.combo;
     if (this.mission % 3 === 1) this.missionN += 1;
     this.floaters.push({ x: foe.x, y: foe.y, text: "burned", life: 0.7, color: "#ffd0c8" });
+    if (this.aspect.oil >= 2) this.energy = Math.min(this.maxEnergy, this.energy + 8);
   }
 
   private spawnOrb(reach: number) {
@@ -435,6 +478,7 @@ export class LanternGame {
       dx: 0,
       dy: 0,
       gait: Math.random() * 6,
+      stun: 0,
     });
   }
 
@@ -477,16 +521,93 @@ export class LanternGame {
       maxEnergy: this.maxEnergy,
       combo: this.combo,
       orbs: this.orbsGot,
-      ready: this.ready <= 0 ? 1 : 1 - this.ready / Math.max(1.6, 4.1 - this.camp.pulse * 0.35),
+      ready: this.ready <= 0 ? 1 : 1 - this.ready / this.pulseDelay(),
       mission: mission === 0 ? "Gather sparks" : mission === 1 ? "Burn the red" : "Hold the night",
       missionPct: Math.max(0, Math.min(1, have / need)),
       tier: 1 + Math.floor(this.time / 30),
+      form: this.form === "spear" ? "Spear" : this.form === "halo" ? "Halo" : "Round",
+      ember: this.aspect.ember,
+      oil: this.aspect.oil,
+      pulseRank: this.aspect.pulse,
     });
+  }
+
+  private pulseDelay() {
+    let cd = Math.max(1.45, 4.1 - this.camp.pulse * 0.35 - this.aspect.pulse * 0.12);
+    if (this.form === "halo") cd *= 0.72;
+    return cd;
+  }
+
+  private snuff() {
+    if (this.energy > 0) return false;
+    if (this.aspect.oil >= 3 && !this.lastSpent) {
+      this.lastSpent = true;
+      this.energy = Math.min(this.maxEnergy, 46);
+      this.shake = 9;
+      this.ring = 0.5;
+      this.ringR = 24;
+      for (const foe of this.foes) {
+        const dist = Math.hypot(foe.x - this.player.x, foe.y - this.player.y) || 1;
+        foe.x += ((foe.x - this.player.x) / dist) * 54;
+        foe.y += ((foe.y - this.player.y) / dist) * 54;
+        foe.stun = 0.85;
+      }
+      this.floaters.push({ x: this.player.x, y: this.player.y - 28, text: "Last wick", life: 1.2, color: "#fff1c2" });
+      this.tone(220, 90, 0.28, "sawtooth", 0.08);
+      return false;
+    }
+    this.finish();
+    return true;
+  }
+
+  private inBeam(x: number, y: number) {
+    if (this.form === "halo") return false;
+    const ang = Math.atan2(y - this.player.y, x - this.player.x);
+    let gap = ang - this.player.aim;
+    while (gap > Math.PI) gap -= Math.PI * 2;
+    while (gap < -Math.PI) gap += Math.PI * 2;
+    const half = this.form === "spear" ? 0.16 : 0.28;
+    return Math.hypot(x - this.player.x, y - this.player.y) < this.lightRadius() * (this.form === "spear" ? 2 : 1.25) && Math.abs(gap) < half;
+  }
+
+  private rollOffers(): LanternOffer[] {
+    const steps: Record<Aspect, [string, string][]> = {
+      ember: [
+        ["Wider glass", "The circle of light grows"],
+        ["Lens", "Sparks inside the beam feed you more"],
+        ["Ember trail", "Your steps leave light on the ground"],
+      ],
+      oil: [
+        ["Slow wick", "The flame burns slower"],
+        ["Siphon", "Burning a creature gives oil back"],
+        ["Last wick", "The first time the flame dies, it flares back"],
+      ],
+      pulse: [
+        ["Long ring", "The pulse reaches further"],
+        ["Stun glass", "The pulse freezes them"],
+        ["Ward", "The pulse plants a light they walk toward"],
+      ],
+    };
+    const cards: LanternOffer[] = [];
+    (["ember", "oil", "pulse"] as Aspect[]).forEach((aspect) => {
+      const rank = this.aspect[aspect];
+      if (rank >= 3) return;
+      const [name, detail] = steps[aspect][rank];
+      cards.push({ id: aspect, name: `${name} · ${rank + 1}`, detail });
+    });
+    cards.push(
+      { id: "heart", name: "Spare oil", detail: "A rush of flame right now" },
+      { id: "boots", name: "Lighter step", detail: "Cross the dark faster" },
+      { id: "magnet", name: "Hungry light", detail: "Sparks pull in from further" },
+    );
+    return cards.sort(() => Math.random() - 0.5).slice(0, 3);
   }
 
   private lightRadius() {
     const fuel = 0.55 + (this.energy / this.maxEnergy) * 0.45;
-    return (132 + this.radiusBonus + this.camp.beam * 16) * fuel;
+    const form = this.form === "spear" ? 0.74 : this.form === "halo" ? 1.26 : 1;
+    const ember = this.aspect.ember >= 1 ? 34 : 0;
+    return Math.max(72, (132 + ember + this.radiusBonus + this.camp.beam * 16) * fuel * form);
   }
 
   private resize() {
@@ -620,21 +741,38 @@ export class LanternGame {
     g.beginPath();
     g.arc(hx, hy, radius, 0, Math.PI * 2);
     g.fill();
-    g.save();
-    g.translate(hx, hy);
-    g.rotate(this.player.aim);
-    const reach = radius * 1.28;
-    const beam = g.createLinearGradient(0, 0, reach, 0);
-    beam.addColorStop(0, "rgba(0,0,0,0.9)");
-    beam.addColorStop(1, "rgba(0,0,0,0)");
-    g.fillStyle = beam;
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(reach, -reach * 0.16);
-    g.lineTo(reach, reach * 0.16);
-    g.closePath();
-    g.fill();
-    g.restore();
+    if (this.form !== "halo") {
+      g.save();
+      g.translate(hx, hy);
+      g.rotate(this.player.aim);
+      const reach = radius * (this.form === "spear" ? 2.05 : 1.28);
+      const spread = this.form === "spear" ? 0.07 : 0.16;
+      const beam = g.createLinearGradient(0, 0, reach, 0);
+      beam.addColorStop(0, "rgba(0,0,0,0.9)");
+      beam.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = beam;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(reach, -reach * spread);
+      g.lineTo(reach, reach * spread);
+      g.closePath();
+      g.fill();
+      g.restore();
+    }
+    const hole = (x: number, y: number, r: number) => {
+      if (r < 6) return;
+      const px = this.sx(x);
+      const py = this.sy(y);
+      const grad = g.createRadialGradient(px, py, 4, px, py, r);
+      grad.addColorStop(0, "rgba(0,0,0,1)");
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.fill();
+    };
+    for (const ember of this.embers) hole(ember.x, ember.y, 40 * Math.max(0.25, ember.life));
+    for (const ward of this.wards) hole(ward.x, ward.y, 76);
     this.ctx.drawImage(this.shade, 0, 0, this.w, this.h);
     const warm = this.ctx.createRadialGradient(hx, hy, 10, hx, hy, radius);
     warm.addColorStop(0, "rgba(255,196,90,0.16)");

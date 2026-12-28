@@ -113,8 +113,9 @@ export default function NightShiftPage() {
           <div className="rounded-xl bg-black/55 px-3 py-2">
             <p className="text-3xl font-black leading-none">{hud?.score ?? 0}</p>
             <p className="text-[11px] text-[#c8bfb2]">
-              {minutes} · tier {hud?.tier ?? 1} · x{hud?.combo ?? 1}
+              {minutes} · {hud?.form ?? 'Round'} · tier {hud?.tier ?? 1} · x{hud?.combo ?? 1}
             </p>
+            <p className="text-[11px] text-[#ffe08a]">Ember {hud?.ember ?? 0} · Oil {hud?.oil ?? 0} · Pulse {hud?.pulseRank ?? 0}</p>
             <p className="text-[11px] text-[#f6b24a]">{hud?.mission ?? 'Gather sparks'}</p>
             <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
               <div className="h-full bg-[#f6b24a]" style={{ width: `${Math.round((hud?.missionPct ?? 0) * 100)}%` }} />

@@ -25,6 +25,8 @@ export default function Dashboard() {
   const [user, setUser] = useState<{ email: string; name: string } | null>(null);
   const [games, setGames] = useState<Game[]>(FALLBACK);
   const [kit, setKit] = useState({ beam: 0, wick: 0, boots: 0, pulse: 0 });
+  const [shop, setShop] = useState({ glass: 0, flask: 0, bell: 0, reservoir: 0 });
+  const [form, setForm] = useState('round');
   const [coins, setCoins] = useState(0);
   const router = useRouter();
 
@@ -36,8 +38,10 @@ export default function Dashboard() {
     }
     setUser(JSON.parse(stored));
     setCoins(Number(localStorage.getItem('lantern-purse') || 0));
+    setForm(localStorage.getItem('lantern-form') || 'round');
     try {
       setKit({ beam: 0, wick: 0, boots: 0, pulse: 0, ...JSON.parse(localStorage.getItem('lantern-kit') || '{}') });
+      setShop({ glass: 0, flask: 0, bell: 0, reservoir: 0, ...JSON.parse(localStorage.getItem('lantern-workshop') || '{}') });
     } catch {
       /* first visit */
     }
@@ -76,6 +80,52 @@ export default function Dashboard() {
       <main className="max-w-5xl mx-auto px-3 sm:px-4 py-6">
         <h2 className="text-2xl sm:text-3xl font-bold mb-1">Your runs</h2>
         <p className="text-[#c8bfb2] text-sm mb-3">Walk with the left stick. Turn the light with the right. Do not let it go out.</p>
+        <div className="mb-2 flex flex-wrap gap-1">
+          {(
+            [
+              ['round', 'Round'],
+              ['spear', 'Spear'],
+              ['halo', 'Halo'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={form === id ? 'h-8 rounded-full bg-[#f6b24a] px-3 text-xs font-semibold text-[#1b140c]' : 'h-8 rounded-full bg-white/10 px-3 text-xs'}
+              onClick={() => {
+                localStorage.setItem('lantern-form', id);
+                setForm(id);
+              }}
+            >
+              {label}
+            </button>
+          ))}
+          {(
+            [
+              ['glass', 'Glass', 1, 120],
+              ['flask', 'Flask', 1, 120],
+              ['bell', 'Bell', 1, 120],
+              ['reservoir', 'Reservoir', 3, 70],
+            ] as const
+          ).map(([id, label, max, cost]) => (
+            <button
+              key={id}
+              type="button"
+              className="h-8 rounded-full bg-white/10 px-3 text-xs"
+              onClick={() => {
+                if (shop[id] >= max || coins < cost) return;
+                const next = { ...shop, [id]: shop[id] + 1 };
+                const left = coins - cost;
+                localStorage.setItem('lantern-workshop', JSON.stringify(next));
+                localStorage.setItem('lantern-purse', String(left));
+                setShop(next);
+                setCoins(left);
+              }}
+            >
+              {label} {shop[id]}/{max}
+            </button>
+          ))}
+        </div>
         <div className="mb-6 flex flex-wrap gap-1">
           <span className="mr-1 self-center text-xs text-[#f6b24a]">{coins} coins</span>
           {(
