@@ -11,6 +11,8 @@ const ASSETS = [
   ['zombie-highway', 'engine', 'audio/wav', 'engine.wav'],
   ['zombie-highway', 'gun', 'audio/wav', 'gun.wav'],
   ['zombie-highway', 'shotgun', 'audio/wav', 'shotgun.wav'],
+  ['zombie-highway', 'car', 'image/jpeg', 'car.jpg'],
+  ['zombie-highway', 'zombie', 'image/jpeg', 'zombie.jpg'],
 ];
 
 async function setup() {

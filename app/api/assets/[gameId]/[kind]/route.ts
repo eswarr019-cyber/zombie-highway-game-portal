@@ -6,7 +6,7 @@ const pool = new Pool({
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
 
-const KINDS = new Set(['image', 'engine', 'gun', 'shotgun']);
+const KINDS = new Set(['image', 'engine', 'gun', 'shotgun', 'car', 'zombie']);
 
 export async function GET(
   _request: Request,
