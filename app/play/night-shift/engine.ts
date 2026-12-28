@@ -11,7 +11,8 @@ export type NightHud = {
 
 export type Offer = { id: string; name: string; detail: string };
 
-type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean };
+type Kind = "wolf" | "bat" | "boar";
+type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint: string; elite: boolean; kind: Kind };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number };
 type Gem = { x: number; y: number; v: number };
 
@@ -31,7 +32,8 @@ export class NightShift {
   private mode: "play" | "pick" | "pause" | "over" = "play";
   private w = 1;
   private h = 1;
-  private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 2, fire: 0.42, magnet: 86, shots: 1, hurt: 0 };
+  private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 2, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1 };
+  private sprites: Partial<Record<"hero" | Kind, HTMLImageElement>> = {};
   private enemies: Enemy[] = [];
   private bullets: Bullet[] = [];
   private gems: Gem[] = [];
@@ -63,7 +65,8 @@ export class NightShift {
     this.resize();
     this.player.x = this.w / 2;
     this.player.y = this.h / 2;
-    for (let i = 0; i < 6; i++) this.spawn();
+    this.loadSprites();
+    for (const kind of ["wolf", "bat", "boar", "wolf", "bat", "wolf"] as const) this.spawn(kind);
     this.bind();
     this.push();
     this.raf = requestAnimationFrame(this.frame);
@@ -196,6 +199,8 @@ export class NightShift {
       mx = this.stick.x;
       my = this.stick.y;
     }
+    if (mx < -0.15) p.face = -1;
+    else if (mx > 0.15) p.face = 1;
     const mag = Math.hypot(mx, my);
     if (mag > 1) {
       mx /= mag;
@@ -292,22 +297,49 @@ export class NightShift {
     this.tick();
   }
 
-  private spawn() {
+  private spawn(force?: Kind) {
     if (this.enemies.length > 70) return;
     const edge = Math.floor(Math.random() * 4);
-    const x = edge === 0 ? -12 : edge === 1 ? this.w + 12 : Math.random() * this.w;
-    const y = edge === 2 ? -12 : edge === 3 ? this.h + 12 : Math.random() * this.h;
+    const x = edge === 0 ? -20 : edge === 1 ? this.w + 20 : Math.random() * this.w;
+    const y = edge === 2 ? -20 : edge === 3 ? this.h + 20 : Math.random() * this.h;
     const elite = this.time > 35 && Math.random() < 0.18;
-    const dart = this.time > 20 && Math.random() < 0.25;
+    const dart = this.time > 18 && Math.random() < 0.28;
+    const kind: Kind = force ?? (elite ? "boar" : dart ? "bat" : "wolf");
     this.enemies.push({
       x,
       y,
-      r: elite ? 18 : dart ? 9 : 12,
-      hp: elite ? 8 + Math.floor(this.time / 30) : dart ? 1 : 3,
-      speed: elite ? 42 : dart ? 92 : 56 + Math.min(40, this.time * 0.4),
-      tint: elite ? "#e85d6c" : dart ? "#c4b6ff" : "#b7a4e0",
-      elite,
+      r: kind === "boar" ? 22 : kind === "bat" ? 14 : 16,
+      hp: kind === "boar" ? 8 + Math.floor(this.time / 30) : kind === "bat" ? 2 : 3,
+      speed: kind === "boar" ? 46 : kind === "bat" ? 98 : 58 + Math.min(36, this.time * 0.35),
+      tint: kind === "boar" ? "#e85d6c" : kind === "bat" ? "#c4b6ff" : "#b7a4e0",
+      elite: kind === "boar",
+      kind,
     });
+  }
+
+  private loadSprites() {
+    for (const name of ["hero", "wolf", "bat", "boar"] as const) {
+      const img = new Image();
+      img.src = `/night/${name}.png`;
+      this.sprites[name] = img;
+    }
+  }
+
+  private stamp(name: "hero" | Kind, x: number, y: number, height: number, flip: boolean) {
+    const ctx = this.ctx;
+    ctx.fillStyle = "rgba(0,0,0,0.38)";
+    ctx.beginPath();
+    ctx.ellipse(x, y + height * 0.42, height * 0.22, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const img = this.sprites[name];
+    if (!img?.complete || !img.naturalWidth) return false;
+    const width = height * (img.naturalWidth / img.naturalHeight);
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    ctx.drawImage(img, -width / 2, -height / 2, width, height);
+    ctx.restore();
+    return true;
   }
 
   private drop(enemy: Enemy) {
@@ -387,16 +419,15 @@ export class NightShift {
     }
     for (const enemy of this.enemies) {
       const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
-      ctx.globalAlpha = Math.max(0.2, 1 - dist / (220 + p.magnet));
-      ctx.fillStyle = enemy.tint;
-      ctx.beginPath();
-      ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#f4efe6";
-      ctx.beginPath();
-      ctx.arc(enemy.x - 3, enemy.y - 2, 1.6, 0, Math.PI * 2);
-      ctx.arc(enemy.x + 3, enemy.y - 2, 1.6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.globalAlpha = Math.max(0.35, 1 - dist / (280 + p.magnet));
+      const size = enemy.kind === "boar" ? 78 : enemy.kind === "bat" ? 58 : 64;
+      const drew = this.stamp(enemy.kind, enemy.x, enemy.y, size, p.x < enemy.x);
+      if (!drew) {
+        ctx.fillStyle = enemy.tint;
+        ctx.beginPath();
+        ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
     }
     for (const bullet of this.bullets) {
@@ -406,19 +437,12 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    ctx.fillStyle = "#4a3424";
-    ctx.beginPath();
-    ctx.arc(p.x, p.y + 5, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#24180f";
-    ctx.beginPath();
-    ctx.arc(p.x, p.y - 8, 12, Math.PI, 0);
-    ctx.lineTo(p.x + 12, p.y + 2);
-    ctx.fill();
-    ctx.fillStyle = "#f6b24a";
-    ctx.beginPath();
-    ctx.arc(p.x + 12, p.y + 8, 6, 0, Math.PI * 2);
-    ctx.fill();
+    if (!this.stamp("hero", p.x, p.y, 84, p.face < 0)) {
+      ctx.fillStyle = "#4a3424";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
     if (this.stick.on) {
       ctx.strokeStyle = "rgba(255,255,255,0.35)";
