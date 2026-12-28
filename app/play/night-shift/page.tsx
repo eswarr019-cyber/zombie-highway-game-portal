@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { NightShift, type NightHud, type Offer } from './engine';
+import { NightShift, type GroundCard, type GunCard, type NightHud, type Offer } from './engine';
 
 function WalkStick({ onMove }: { onMove: (x: number, y: number) => void }) {
   const [knob, setKnob] = useState({ x: 0, y: 0 });
@@ -60,6 +60,8 @@ export default function NightShiftPage() {
   const [best, setBest] = useState(0);
   const [run, setRun] = useState(0);
   const [over, setOver] = useState<{ score: number; kills: number; seconds: number } | null>(null);
+  const [shop, setShop] = useState<GunCard[] | null>(null);
+  const [grounds, setGrounds] = useState<GroundCard[] | null>(null);
 
   useEffect(() => {
     const stored = localStorage.getItem('user');
@@ -112,7 +114,7 @@ export default function NightShiftPage() {
           <div className="rounded-xl bg-black/55 px-3 py-2">
             <p className="text-3xl leading-none font-black">{minutes}</p>
             <p className="text-[11px] text-[#c8bfb2]">{hud?.phase ?? 'Quiet'} · {hud?.place ?? 'Black Jungle'}</p>
-            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · {hud?.reloading ? 'reloading' : `${hud?.ammo ?? 0} rounds`}</p>
+            <p className="text-[11px] text-[#c8bfb2]">{hud?.kills ?? 0} cleared · {hud?.coins ?? 0} coins</p>
             <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
               <div className="h-full bg-[#e85d4c]" style={{ width: `${Math.round(((hud?.hp ?? 0) / (hud?.maxHp || 1)) * 100)}%` }} />
             </div>
@@ -120,6 +122,7 @@ export default function NightShiftPage() {
               <div className="h-full bg-[#f6b24a]" style={{ width: `${Math.round(((hud?.xp ?? 0) / (hud?.xpNeed || 1)) * 100)}%` }} />
             </div>
           </div>
+          <div className="flex flex-col items-end">
           <button
             type="button"
             className="pointer-events-auto h-11 rounded-xl bg-black/55 px-4 text-sm font-semibold"
@@ -135,6 +138,14 @@ export default function NightShiftPage() {
           >
             {paused ? 'Resume' : 'Pause'}
           </button>
+          <button
+            type="button"
+            className="pointer-events-auto mt-2 h-11 rounded-xl bg-black/55 px-4 text-sm font-semibold"
+            onClick={() => setGrounds(gameRef.current?.grounds() ?? [])}
+          >
+            Ground
+          </button>
+          </div>
         </div>
           <WalkStick onMove={(x, y) => gameRef.current?.nudge(x, y)} />
           <button
@@ -152,13 +163,72 @@ export default function NightShiftPage() {
           </button>
           <button
             type="button"
+            className="pointer-events-auto absolute bottom-8 left-1/2 h-14 -translate-x-1/2 touch-none rounded-full bg-[#7dcea0] px-5 text-sm font-semibold text-[#102018]"
+            onPointerDown={(event) => {
+              event.preventDefault();
+              gameRef.current?.collect();
+            }}
+          >
+            Collect
+          </button>
+          <button
+            type="button"
             className="pointer-events-auto absolute right-3 bottom-6 flex h-14 min-w-[5.8rem] flex-col items-center justify-center rounded-full bg-[#f6b24a] px-3 text-sm leading-none font-semibold text-[#1b140c]"
-            onClick={() => gameRef.current?.toggleGun()}
+            onClick={() => setShop(gameRef.current?.catalog() ?? [])}
           >
             {hud?.gunName ?? 'Pistol'}
             <span className="mt-0.5 block text-[10px] font-medium">{hud?.reloading ? 'Reloading' : hud?.trigger === 'auto' ? 'Hold' : 'Tap once'}</span>
           </button>
       </div>
+      {shop ? (
+        <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/55 p-4">
+          <section className="max-h-[70dvh] w-full max-w-md overflow-auto rounded-2xl border border-white/10 bg-[#17131f] p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-3xl font-black">Gun rack</h2>
+              <p className="text-sm text-[#f6b24a]">{hud?.coins ?? 0} coins</p>
+            </div>
+            <div className="mt-3 grid gap-2">
+              {shop.map((gun) => (
+                <button
+                  key={gun.id}
+                  type="button"
+                  className="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left"
+                  onClick={() => {
+                    gameRef.current?.buy(gun.id);
+                    setShop(gameRef.current?.catalog() ?? []);
+                  }}
+                >
+                  <span className="block font-semibold">{gun.name} · {gun.owned ? 'Equip' : `${gun.price} coins`}</span>
+                  <span className="text-sm text-[#c8bfb2]">{gun.detail}</span>
+                </button>
+              ))}
+            </div>
+            <button type="button" className="mt-3 h-11 w-full rounded-xl bg-white/10" onClick={() => setShop(null)}>Close</button>
+          </section>
+        </div>
+      ) : null}
+      {grounds ? (
+        <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/55 p-4">
+          <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#17131f] p-4">
+            <h2 className="text-3xl font-black">Ground</h2>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {grounds.map((ground) => (
+                <button
+                  key={ground.id}
+                  type="button"
+                  className="rounded-xl border border-white/10 bg-white/5 px-3 py-3 text-left text-sm font-semibold"
+                  onClick={() => {
+                    gameRef.current?.setGround(ground.id);
+                    setGrounds(null);
+                  }}
+                >
+                  {ground.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : null}
       {offers ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/45 p-4">
           <section className="w-full max-w-md rounded-2xl border border-white/10 bg-[#17131f] p-4">

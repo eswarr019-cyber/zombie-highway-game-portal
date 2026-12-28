@@ -1,4 +1,4 @@
-export type GunId = "pistol" | "revolver" | "shotgun" | "rifle" | "smg";
+export type GunId = "pistol" | "revolver" | "shotgun" | "carbine" | "rifle" | "lever" | "smg";
 
 export type NightHud = {
   time: number;
@@ -17,7 +17,11 @@ export type NightHud = {
   mag: number;
   reloading: boolean;
   phase: string;
+  coins: number;
 };
+
+export type GunCard = { id: GunId; name: string; price: number; owned: boolean; trigger: "semi" | "auto"; detail: string };
+export type GroundCard = { id: PlaceId | "wander"; name: string };
 
 export type Offer = { id: string; name: string; detail: string };
 
@@ -27,7 +31,8 @@ type Enemy = { x: number; y: number; r: number; hp: number; speed: number; tint:
 type Cache = { x: number; y: number; life: number };
 type Bullet = { x: number; y: number; vx: number; vy: number; life: number; dmg: number; r: number; color: string };
 type Gem = { x: number; y: number; v: number };
-type PlaceId = "jungle" | "ruins" | "marsh" | "ridge";
+type Coin = { x: number; y: number; n: number };
+type PlaceId = "jungle" | "ruins" | "marsh" | "ridge" | "cave" | "snow" | "village" | "shore";
 
 const GUNS: {
   id: GunId;
@@ -45,12 +50,16 @@ const GUNS: {
   radius: number;
   look: SpriteName;
   mag: number;
+  price: number;
+  detail: string;
 }[] = [
-  { id: "pistol", name: "Pistol", trigger: "semi", delay: 0.18, pellets: 1, spread: 0.012, speed: 760, life: 0.4, damage: 3, volume: 0.55, flash: 6, color: "#ffe7a8", radius: 2.2, look: "hero", mag: 12 },
-  { id: "revolver", name: "Revolver", trigger: "semi", delay: 0.48, pellets: 1, spread: 0.02, speed: 640, life: 0.46, damage: 8, volume: 0.7, flash: 9, color: "#ffd27a", radius: 3.1, look: "hero-revolver", mag: 6 },
-  { id: "shotgun", name: "Shotgun", trigger: "semi", delay: 0.9, pellets: 7, spread: 0.12, speed: 470, life: 0.26, damage: 2, volume: 0.78, flash: 13, color: "#ffe08a", radius: 2.4, look: "hero-shot", mag: 5 },
-  { id: "rifle", name: "Rifle", trigger: "semi", delay: 0.62, pellets: 1, spread: 0.004, speed: 1100, life: 0.72, damage: 9, volume: 0.66, flash: 5, color: "#fff6cf", radius: 1.8, look: "hero-rifle", mag: 5 },
-  { id: "smg", name: "SMG", trigger: "auto", delay: 0.08, pellets: 1, spread: 0.05, speed: 700, life: 0.32, damage: 2, volume: 0.42, flash: 5, color: "#ffe1a0", radius: 2, look: "hero-smg", mag: 30 },
+  { id: "pistol", name: "Pistol", trigger: "semi", delay: 0.18, pellets: 1, spread: 0.012, speed: 760, life: 0.4, damage: 3, volume: 0.55, flash: 6, color: "#ffe7a8", radius: 2.2, look: "hero", mag: 12, price: 0, detail: "Free. One accurate round." },
+  { id: "revolver", name: "Revolver", trigger: "semi", delay: 0.48, pellets: 1, spread: 0.02, speed: 640, life: 0.46, damage: 8, volume: 0.7, flash: 9, color: "#ffd27a", radius: 3.1, look: "hero-revolver", mag: 6, price: 40, detail: "Heavy single. Slow to reload." },
+  { id: "shotgun", name: "Shotgun", trigger: "semi", delay: 0.9, pellets: 7, spread: 0.12, speed: 470, life: 0.26, damage: 2, volume: 0.78, flash: 13, color: "#ffe08a", radius: 2.4, look: "hero-shot", mag: 5, price: 70, detail: "Wide blast. Short range." },
+  { id: "carbine", name: "Carbine", trigger: "semi", delay: 0.28, pellets: 1, spread: 0.01, speed: 900, life: 0.5, damage: 5, volume: 0.6, flash: 5, color: "#fff3c4", radius: 2, look: "hero-rifle", mag: 10, price: 90, detail: "Faster than the rifle, lighter hit." },
+  { id: "rifle", name: "Rifle", trigger: "semi", delay: 0.62, pellets: 1, spread: 0.004, speed: 1100, life: 0.72, damage: 9, volume: 0.66, flash: 5, color: "#fff6cf", radius: 1.8, look: "hero-rifle", mag: 5, price: 130, detail: "One tight round that travels far." },
+  { id: "lever", name: "Lever gun", trigger: "semi", delay: 0.72, pellets: 1, spread: 0.016, speed: 680, life: 0.5, damage: 11, volume: 0.72, flash: 8, color: "#ffcf86", radius: 2.8, look: "hero-revolver", mag: 4, price: 110, detail: "A hard lever round. Four in the tube." },
+  { id: "smg", name: "SMG", trigger: "auto", delay: 0.08, pellets: 1, spread: 0.05, speed: 700, life: 0.32, damage: 2, volume: 0.42, flash: 5, color: "#ffe1a0", radius: 2, look: "hero-smg", mag: 30, price: 170, detail: "Hold to spray. The only automatic." },
 ];
 
 const PLACES: { id: PlaceId; name: string; wash: string; sky: string }[] = [
@@ -58,6 +67,10 @@ const PLACES: { id: PlaceId; name: string; wash: string; sky: string }[] = [
   { id: "ruins", name: "Stone Ruin", wash: "rgba(10,14,24,0.42)", sky: "#12151c" },
   { id: "marsh", name: "Reed Marsh", wash: "rgba(4,18,16,0.4)", sky: "#0c1614" },
   { id: "ridge", name: "Dust Ridge", wash: "rgba(24,14,8,0.36)", sky: "#1a120c" },
+  { id: "cave", name: "Wet Cave", wash: "rgba(6,8,12,0.45)", sky: "#0c1014" },
+  { id: "snow", name: "Snow Line", wash: "rgba(8,14,22,0.28)", sky: "#121820" },
+  { id: "village", name: "Dead Village", wash: "rgba(18,12,8,0.36)", sky: "#16110e" },
+  { id: "shore", name: "Black Shore", wash: "rgba(4,10,16,0.4)", sky: "#0c1418" },
 ];
 
 const OFFERS: Offer[] = [
@@ -79,7 +92,7 @@ export class NightShift {
   private h = 1;
   private player = { x: 0, y: 0, hp: 100, maxHp: 100, speed: 168, damage: 0, fire: 0.42, magnet: 86, shots: 1, hurt: 0, face: 1, aim: 0 };
   private sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
-  private props: Partial<Record<"ground" | "ruins" | "marsh" | "ridge" | "tree" | "fern" | "vine", HTMLImageElement>> = {};
+  private props: Partial<Record<"ground" | PlaceId | "tree" | "fern" | "vine", HTMLImageElement>> = {};
   private gun: GunId = "pistol";
   private rateMul = 1;
   private flash = 0;
@@ -87,7 +100,12 @@ export class NightShift {
   private shotQueued = false;
   private spray = 0;
   private reload = 0;
-  private mag: Record<GunId, number> = { pistol: 12, revolver: 6, shotgun: 5, rifle: 5, smg: 30 };
+  private mag: Record<GunId, number> = { pistol: 12, revolver: 6, shotgun: 5, carbine: 10, rifle: 5, lever: 4, smg: 30 };
+  private owned = new Set<GunId>(["pistol"]);
+  private purse = 0;
+  private coins: Coin[] = [];
+  private vacuum = 0;
+  private chosen: PlaceId | null = null;
   private caches: Cache[] = [];
   private cacheT = 10;
   private lastPhase = "Quiet";
@@ -128,6 +146,7 @@ export class NightShift {
     this.player.y = this.h / 2;
     this.loadSprites();
     this.prepAudio();
+    this.loadSave();
     for (const kind of ["wolf", "bat", "boar", "wolf", "bat", "wolf"] as const) this.spawn(kind);
     this.bind();
     this.push();
@@ -190,8 +209,90 @@ export class NightShift {
   }
 
   toggleGun() {
-    const index = GUNS.findIndex((gun) => gun.id === this.gun);
-    this.setGun(GUNS[(index + 1) % GUNS.length].id);
+    const owned = GUNS.filter((gun) => this.owned.has(gun.id));
+    const index = owned.findIndex((gun) => gun.id === this.gun);
+    this.setGun(owned[(index + 1) % owned.length].id);
+  }
+
+  catalog(): GunCard[] {
+    return GUNS.map((gun) => ({
+      id: gun.id,
+      name: gun.name,
+      price: gun.price,
+      owned: this.owned.has(gun.id),
+      trigger: gun.trigger,
+      detail: gun.detail,
+    }));
+  }
+
+  buy(id: GunId) {
+    const gun = GUNS.find((item) => item.id === id);
+    if (!gun) return false;
+    if (this.owned.has(id)) {
+      this.setGun(id);
+      return true;
+    }
+    if (this.purse < gun.price) return false;
+    this.purse -= gun.price;
+    this.owned.add(id);
+    this.mag[id] = gun.mag;
+    this.savePurse();
+    this.setGun(id);
+    return true;
+  }
+
+  grounds(): GroundCard[] {
+    return [{ id: "wander", name: "Keep walking" }, ...PLACES.map((place) => ({ id: place.id, name: place.name }))];
+  }
+
+  setGround(id: PlaceId | "wander") {
+    this.chosen = id === "wander" ? null : id;
+    this.push();
+  }
+
+  collect() {
+    this.arm();
+    this.vacuum = 0.6;
+    const p = this.player;
+    for (const coin of this.coins) {
+      if (Math.hypot(p.x - coin.x, p.y - coin.y) < 110) {
+        this.purse += coin.n;
+        coin.n = 0;
+      }
+    }
+    this.coins = this.coins.filter((coin) => coin.n > 0);
+    for (const gem of this.gems) {
+      if (Math.hypot(p.x - gem.x, p.y - gem.y) < 110) {
+        this.xp += 1;
+        gem.v = 0;
+      }
+    }
+    for (const cache of this.caches) {
+      if (Math.hypot(p.x - cache.x, p.y - cache.y) < 140) {
+        cache.life = 0;
+        for (const gun of GUNS) this.mag[gun.id] = gun.mag;
+        this.reload = 0;
+        p.hp = Math.min(p.maxHp, p.hp + 14);
+      }
+    }
+    this.caches = this.caches.filter((cache) => cache.life > 0);
+    this.savePurse();
+    this.push();
+  }
+
+  private loadSave() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("lantern-owned") || "[]") as GunId[];
+      this.owned = new Set<GunId>(["pistol", ...raw.filter((id) => GUNS.some((gun) => gun.id === id))]);
+      this.purse = Math.max(0, Number(localStorage.getItem("lantern-purse") || 0));
+    } catch {
+      this.owned = new Set(["pistol"]);
+    }
+  }
+
+  private savePurse() {
+    localStorage.setItem("lantern-owned", JSON.stringify([...this.owned].filter((id) => id !== "pistol")));
+    localStorage.setItem("lantern-purse", String(this.purse));
   }
 
   choose(id: string) {
@@ -424,13 +525,16 @@ export class NightShift {
     }
     const far = Math.max(this.w, this.h) * 1.35;
     this.enemies = this.enemies.filter((enemy) => enemy.hp > 0 && Math.hypot(enemy.x - p.x, enemy.y - p.y) < far);
+    const reach = this.vacuum > 0 ? 360 : p.magnet;
+    const pull = this.vacuum > 0 ? 520 : 220;
+    this.vacuum = Math.max(0, this.vacuum - dt);
     for (const gem of this.gems) {
       const dx = p.x - gem.x;
       const dy = p.y - gem.y;
       const dist = Math.hypot(dx, dy) || 1;
-      if (dist < p.magnet) {
-        gem.x += (dx / dist) * 220 * dt;
-        gem.y += (dy / dist) * 220 * dt;
+      if (dist < reach) {
+        gem.x += (dx / dist) * pull * dt;
+        gem.y += (dy / dist) * pull * dt;
       }
       if (dist < 18) {
         gem.v = 0;
@@ -438,6 +542,21 @@ export class NightShift {
       }
     }
     this.gems = this.gems.filter((gem) => gem.v > 0);
+    for (const coin of this.coins) {
+      const dx = p.x - coin.x;
+      const dy = p.y - coin.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      if (dist < reach) {
+        coin.x += (dx / dist) * pull * dt;
+        coin.y += (dy / dist) * pull * dt;
+      }
+      if (dist < 18) {
+        this.purse += coin.n;
+        coin.n = 0;
+        this.savePurse();
+      }
+    }
+    this.coins = this.coins.filter((coin) => coin.n > 0);
     for (const cache of this.caches) {
       cache.life -= dt;
       if (Math.hypot(p.x - cache.x, p.y - cache.y) < 28) {
@@ -463,7 +582,7 @@ export class NightShift {
     const spec = this.gunSpec();
     if (this.reload > 0) return;
     if (this.mag[spec.id] <= 0) {
-      this.reload = spec.id === "shotgun" || spec.id === "revolver" ? 1.25 : 0.9;
+      this.reload = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever" ? 1.25 : 0.9;
       this.shotQueued = false;
       return;
     }
@@ -489,7 +608,7 @@ export class NightShift {
     }
     this.flash = 0.06;
     this.play(spec.id, spec.volume);
-    if (this.mag[spec.id] <= 0) this.reload = spec.id === "shotgun" || spec.id === "revolver" ? 1.25 : 0.9;
+    if (this.mag[spec.id] <= 0) this.reload = spec.id === "shotgun" || spec.id === "revolver" || spec.id === "lever" ? 1.25 : 0.9;
   }
 
   private phase() {
@@ -546,7 +665,7 @@ export class NightShift {
       img.src = `/night/${name}.png`;
       this.sprites[name] = img;
     }
-    for (const name of ["ground", "ruins", "marsh", "ridge", "tree", "fern", "vine"] as const) {
+    for (const name of ["ground", "ruins", "marsh", "ridge", "cave", "snow", "village", "shore", "tree", "fern", "vine"] as const) {
       const img = new Image();
       img.src = name === "tree" || name === "fern" || name === "vine" ? `/night/${name}.png` : name === "ground" ? "/night/ground.jpg" : `/night/${name}.jpg`;
       this.props[name] = img;
@@ -574,6 +693,7 @@ export class NightShift {
   }
 
   private place() {
+    if (this.chosen) return PLACES.find((place) => place.id === this.chosen) ?? PLACES[0];
     const span = Math.hypot(this.player.x, this.player.y);
     return PLACES[Math.floor(span / 980) % PLACES.length];
   }
@@ -626,7 +746,7 @@ export class NightShift {
 
   private drawVines() {
     const here = this.place().id;
-    if (here === "ruins" || here === "ridge") return;
+    if (here === "ruins" || here === "ridge" || here === "cave" || here === "snow" || here === "shore") return;
     const vine = this.props.vine;
     if (!vine?.complete || !vine.naturalWidth) return;
     const gap = 160;
@@ -714,6 +834,7 @@ export class NightShift {
   private drop(enemy: Enemy) {
     this.kills += 1;
     this.gems.push({ x: enemy.x, y: enemy.y, v: 1 });
+    this.coins.push({ x: enemy.x + 6, y: enemy.y, n: enemy.kind === "boar" ? 6 : enemy.kind === "bat" ? 2 : 3 });
     if (enemy.elite) this.gems.push({ x: enemy.x + 8, y: enemy.y, v: 1 });
   }
 
@@ -756,6 +877,7 @@ export class NightShift {
       mag: this.gunSpec().mag,
       reloading: this.reload > 0,
       phase: this.phase(),
+      coins: this.purse,
     });
   }
 
@@ -774,6 +896,12 @@ export class NightShift {
       ctx.lineTo(gx + 4, gy);
       ctx.lineTo(gx, gy + 5);
       ctx.lineTo(gx - 4, gy);
+      ctx.fill();
+    }
+    for (const coin of this.coins) {
+      ctx.fillStyle = "#ffe08a";
+      ctx.beginPath();
+      ctx.arc(this.sx(coin.x), this.sy(coin.y), 3.2, 0, Math.PI * 2);
       ctx.fill();
     }
     const ordered = [...this.enemies].sort((a, b) => a.y - b.y);
