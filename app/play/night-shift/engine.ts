@@ -198,6 +198,20 @@ export class NightShift {
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.player.x = Math.min(this.w - 20, Math.max(20, this.player.x || this.w / 2));
     this.player.y = Math.min(this.h - 20, Math.max(20, this.player.y || this.h / 2));
+    this.seedGround();
+  }
+
+  private seedGround() {
+    const count = Math.floor((this.w * this.h) / 14000);
+    this.specks = [];
+    for (let i = 0; i < count; i++) {
+      this.specks.push({
+        x: Math.random() * this.w,
+        y: Math.random() * this.h,
+        s: 2 + Math.random() * 8,
+        k: Math.random(),
+      });
+    }
   }
 
   private frame = (now: number) => {
@@ -229,7 +243,7 @@ export class NightShift {
     }
     if (mag > 0.12) {
       p.aim = Math.atan2(my, mx);
-      this.walk += dt * 11;
+      this.walk += (p.speed * mag * dt) / 22;
     }
     this.flash = Math.max(0, this.flash - dt);
     p.x = Math.min(this.w - 18, Math.max(18, p.x + mx * p.speed * dt));
@@ -249,8 +263,16 @@ export class NightShift {
       const dist = Math.hypot(dx, dy) || 1;
       enemy.x += (dx / dist) * enemy.speed * dt;
       enemy.y += (dy / dist) * enemy.speed * dt;
-      enemy.gait += dt * (enemy.kind === "bat" ? 16 : 9);
-      if (dist < 16 + enemy.r && p.hurt <= 0) {
+      if (enemy.kind === "bat") {
+        enemy.gait += dt * 10.5;
+        const sway = Math.sin(enemy.gait * 0.42) * enemy.speed * 0.45 * dt;
+        enemy.x += (-dy / dist) * sway;
+        enemy.y += (dx / dist) * sway;
+      } else {
+        enemy.gait += (enemy.speed * dt) / 18;
+      }
+      const body = this.scale() * (enemy.kind === "boar" ? 20 : enemy.kind === "bat" ? 14 : 16);
+      if (dist < body && p.hurt <= 0) {
         p.hp -= enemy.elite ? 16 : 8;
         p.hurt = 0.45;
         if (p.hp <= 0) {
@@ -338,7 +360,7 @@ export class NightShift {
   }
 
   private spawn(force?: Kind) {
-    if (this.enemies.length > 70) return;
+    if (this.enemies.length >= this.crowd()) return;
     const edge = Math.floor(Math.random() * 4);
     const x = edge === 0 ? -20 : edge === 1 ? this.w + 20 : Math.random() * this.w;
     const y = edge === 2 ? -20 : edge === 3 ? this.h + 20 : Math.random() * this.h;
@@ -366,22 +388,70 @@ export class NightShift {
     }
   }
 
-  private stamp(name: SpriteName, x: number, y: number, height: number, flip: boolean, rot = 0) {
-    const ctx = this.ctx;
-    ctx.fillStyle = "rgba(0,0,0,0.38)";
-    ctx.beginPath();
-    ctx.ellipse(x, y + height * 0.42, height * 0.22, 6, 0, 0, Math.PI * 2);
-    ctx.fill();
+  private scale() {
+    return Math.min(this.w, this.h) / 520;
+  }
+
+  private crowd() {
+    return Math.min(18, Math.max(5, Math.floor((this.w * this.h) / 42000)));
+  }
+
+  private paint(name: SpriteName, x: number, y: number, height: number, flip: boolean, rot: number, alpha: number, sy = 1, sx = 1) {
     const img = this.sprites[name];
-    if (!img?.complete || !img.naturalWidth) return false;
+    if (!img?.complete || !img.naturalWidth || alpha < 0.04) return false;
     const width = height * (img.naturalWidth / img.naturalHeight);
+    const ctx = this.ctx;
     ctx.save();
+    ctx.globalAlpha *= alpha;
     ctx.translate(x, y);
     ctx.rotate(rot);
     if (flip) ctx.scale(-1, 1);
+    ctx.scale(sx, sy);
     ctx.drawImage(img, -width / 2, -height / 2, width, height);
     ctx.restore();
     return true;
+  }
+
+  private actor(enemy: Enemy, alpha: number) {
+    const ctx = this.ctx;
+    const s = this.scale();
+    const flying = enemy.kind === "bat";
+    const size = (enemy.kind === "boar" ? 62 : flying ? 46 : 54) * s;
+    const flip = this.player.x > enemy.x;
+    const wave = Math.sin(enemy.gait);
+    const blend = (wave + 1) / 2;
+    const lift = flying ? 0.65 : wave * wave;
+    const bob = flying ? Math.sin(enemy.gait * 0.45) * 16 * s : lift * 5 * s;
+    const sy = flying ? 0.9 + wave * 0.12 : 1 - (1 - lift) * 0.08;
+    const sx = flying ? 0.9 + (1 - blend) * 0.18 : 1 + (1 - lift) * 0.05;
+    const rot = wave * (flying ? 0.2 : 0.07);
+    const alt = (`${enemy.kind}-b`) as SpriteName;
+    ctx.save();
+    ctx.globalAlpha = alpha * (flying ? 0.35 : 0.45);
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(enemy.x, enemy.y + size * 0.42, size * (flying ? 0.34 : 0.3 + (1 - lift) * 0.08), 3.2 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    const y = enemy.y - bob;
+    const drewA = this.paint(enemy.kind, enemy.x, y, size, flip, rot, alpha * (1 - blend), sy, sx);
+    const drewB = this.paint(alt, enemy.x, y, size, flip, rot, alpha * blend, sy, sx);
+    if (!drewA && !drewB) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = enemy.tint;
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if (!flying && lift < 0.12) {
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.fillStyle = "#6d6458";
+      ctx.beginPath();
+      ctx.ellipse(enemy.x + (flip ? 8 : -8) * s, enemy.y + size * 0.4, 7 * s, 2.2 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
   }
 
   private drop(enemy: Enemy) {
@@ -431,19 +501,35 @@ export class NightShift {
     ctx.clearRect(0, 0, this.w, this.h);
     ctx.fillStyle = "#100c18";
     ctx.fillRect(0, 0, this.w, this.h);
-    ctx.strokeStyle = "rgba(255,255,255,0.04)";
+    ctx.strokeStyle = "rgba(255,255,255,0.035)";
     ctx.lineWidth = 1;
-    for (let x = 0; x < this.w; x += 48) {
+    for (let x = 0; x < this.w; x += 56) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, this.h);
       ctx.stroke();
     }
-    for (let y = 0; y < this.h; y += 48) {
+    for (let y = 0; y < this.h; y += 56) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(this.w, y);
       ctx.stroke();
+    }
+    const moonX = this.w - 46;
+    const moonY = 64;
+    ctx.fillStyle = "rgba(244,236,214,0.92)";
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#100c18";
+    ctx.beginPath();
+    ctx.arc(moonX + 7, moonY - 3, 13, 0, Math.PI * 2);
+    ctx.fill();
+    for (const speck of this.specks) {
+      ctx.fillStyle = speck.k > 0.5 ? "rgba(86,74,58,0.55)" : "rgba(42,58,40,0.45)";
+      ctx.beginPath();
+      ctx.ellipse(speck.x, speck.y, speck.s, speck.s * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
     }
     const light = ctx.createRadialGradient(p.x, p.y, 8, p.x, p.y, 70);
     light.addColorStop(0, "rgba(246,178,74,0.12)");
@@ -453,7 +539,7 @@ export class NightShift {
     ctx.arc(p.x, p.y, 70, 0, Math.PI * 2);
     ctx.fill();
     const hx = p.x;
-    const hy = p.y - 28;
+    const hy = p.y - 24 * this.scale();
     const lamp = ctx.createRadialGradient(hx, hy, 2, hx, hy, 34);
     lamp.addColorStop(0, "rgba(255,228,160,0.9)");
     lamp.addColorStop(1, "rgba(255,228,160,0)");
@@ -485,21 +571,14 @@ export class NightShift {
       ctx.lineTo(gem.x - 4, gem.y);
       ctx.fill();
     }
-    for (const enemy of this.enemies) {
+    const ordered = [...this.enemies].sort((a, b) => a.y - b.y);
+    const behind = ordered.filter((enemy) => enemy.y < p.y);
+    const ahead = ordered.filter((enemy) => enemy.y >= p.y);
+    const drawOne = (enemy: Enemy) => {
       const dist = Math.hypot(enemy.x - p.x, enemy.y - p.y);
-      ctx.globalAlpha = Math.max(0.35, 1 - dist / (280 + p.magnet));
-      const size = enemy.kind === "boar" ? 78 : enemy.kind === "bat" ? 58 : 64;
-      const bob = Math.sin(enemy.gait) * (enemy.kind === "bat" ? 9 : 5);
-      const rot = Math.sin(enemy.gait) * (enemy.kind === "bat" ? 0.1 : 0.14);
-      const drew = this.stamp(this.frameOf(enemy), enemy.x, enemy.y - bob, size, p.x > enemy.x, rot);
-      if (!drew) {
-        ctx.fillStyle = enemy.tint;
-        ctx.beginPath();
-        ctx.arc(enemy.x, enemy.y, enemy.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    }
+      this.actor(enemy, Math.max(0.55, 1 - dist / (320 + p.magnet)));
+    };
+    for (const enemy of behind) drawOne(enemy);
     for (const bullet of this.bullets) {
       ctx.fillStyle = "#ffe1a8";
       ctx.beginPath();
@@ -507,16 +586,26 @@ export class NightShift {
       ctx.fill();
     }
     ctx.globalAlpha = p.hurt > 0 ? 0.55 : 1;
-    const stepping = Math.abs(Math.sin(this.walk)) > 0.2 && (this.stick.on || this.keys.size > 0);
-    const bob = stepping ? Math.abs(Math.sin(this.walk)) * 5 : 0;
+    const moving = this.stick.on || this.keys.size > 0;
+    const lift = moving ? Math.sin(this.walk) ** 2 : 0;
+    const s = this.scale();
     const hero = this.gun === "shotgun" ? "hero-shot" : "hero";
-    if (!this.stamp(hero, p.x, p.y - bob, 90, p.face > 0, stepping ? Math.sin(this.walk) * 0.06 : 0)) {
+    const heroH = 78 * s;
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = "#000";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + heroH * 0.42, heroH * 0.22, 3 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    if (!this.paint(hero, p.x, p.y - lift * 4 * s, heroH, p.face > 0, moving ? Math.sin(this.walk) * 0.06 : 0, p.hurt > 0 ? 0.55 : 1, 1 - (1 - lift) * 0.06, 1 + (1 - lift) * 0.04)) {
       ctx.fillStyle = "#4a3424";
       ctx.beginPath();
       ctx.arc(p.x, p.y, 16, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+    for (const enemy of ahead) drawOne(enemy);
     if (this.flash > 0) {
       const fx = p.x + Math.cos(p.aim) * 34;
       const fy = p.y - 10 + Math.sin(p.aim) * 34;
@@ -537,12 +626,7 @@ export class NightShift {
     }
   }
 
-  private frameOf(enemy: Enemy): SpriteName {
-    const alt = Math.sin(enemy.gait) > 0 ? (`${enemy.kind}-b` as SpriteName) : enemy.kind;
-    const img = this.sprites[alt];
-    if (img?.complete && img.naturalWidth) return alt;
-    return enemy.kind;
-  }
+  private specks: { x: number; y: number; s: number; k: number }[] = [];
 
   private prepAudio() {
     for (const name of ["pistol", "shotgun", "wolf", "bat", "boar", "death"]) {
