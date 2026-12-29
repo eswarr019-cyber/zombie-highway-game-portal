@@ -33,9 +33,9 @@ type Spec = { id: VehicleId; name: string; price: number; accel: number; fuel: n
 type Pickup = { x: number; kind: "fuel" | "coin" };
 
 const VEHICLES: Spec[] = [
-  { id: "scrambler", name: "Scrambler", price: 0, accel: 1, fuel: 100, grip: 1, air: 1.15, base: 34, wheel: 13, color: "#f6b24a" },
-  { id: "jeep", name: "Jeep", price: 90, accel: 0.84, fuel: 138, grip: 1.28, air: 0.72, base: 40, wheel: 14, color: "#7dcea0" },
-  { id: "truck", name: "Hauler", price: 180, accel: 0.7, fuel: 170, grip: 1.5, air: 0.48, base: 48, wheel: 16, color: "#d98b6a" },
+  { id: "scrambler", name: "Scrambler", price: 0, accel: 1, fuel: 100, grip: 1, air: 1.15, base: 38, wheel: 16, color: "#e23b32" },
+  { id: "jeep", name: "Jeep", price: 90, accel: 0.84, fuel: 138, grip: 1.28, air: 0.72, base: 48, wheel: 17, color: "#3d7a4a" },
+  { id: "truck", name: "Hauler", price: 180, accel: 0.7, fuel: 170, grip: 1.5, air: 0.48, base: 58, wheel: 19, color: "#2f4f73" },
 ];
 
 const UPGRADE_COST = [40, 70, 110, 160, 220];
@@ -62,6 +62,7 @@ export class RidgeClimb {
   private ranks = { engine: 0, tank: 0, tires: 0, shocks: 0 };
   private wreckT = 0;
   private coastT = 0;
+  private airborne = false;
   private taken = new Set<number>();
   private dust: { x: number; y: number; life: number }[] = [];
   private audio: AudioContext | null = null;
@@ -210,19 +211,31 @@ export class RidgeClimb {
   }
 
   private place() {
-    const spec = this.spec();
-    this.body.x = 70;
+    this.body.x = 120;
     this.body.vx = 0;
     this.body.vy = 0;
-    this.body.angle = 0;
     this.body.angVel = 0;
-    this.body.y = this.terrain(70) + spec.wheel + 28;
+    this.airborne = false;
+    this.stick();
+    this.camX = this.body.x;
+    this.camY = this.body.y;
+  }
+
+  private stick() {
+    const spec = this.spec();
+    const rear = this.terrain(this.body.x - spec.base) + spec.wheel;
+    const front = this.terrain(this.body.x + spec.base) + spec.wheel;
+    this.body.angle = Math.atan2(front - rear, spec.base * 2);
+    this.body.y = (rear + front) / 2 + 18;
   }
 
   private frame = (now: number) => {
     const dt = Math.min(0.033, (now - this.last) / 1000);
     this.last = now;
     if (this.mode === "play") this.simulate(dt);
+    const k = 1;
+    this.camX += (this.body.x - this.camX) * k;
+    this.camY += (this.body.y - this.camY) * k;
     this.draw();
     this.raf = requestAnimationFrame(this.frame);
   };
@@ -231,63 +244,61 @@ export class RidgeClimb {
     const b = this.body;
     const spec = this.spec();
     const gas = this.fuel > 0 ? this.gas : 0;
-    b.vy -= 980 * dt;
-    let grounded = 0;
-    for (const side of [-1, 1] as const) {
-      const wx = b.x + Math.cos(b.angle) * side * spec.base;
-      const wy = b.y - 16 + Math.sin(b.angle) * side * 6;
-      const floor = this.terrain(wx);
-      const sunk = floor - (wy - spec.wheel);
-      if (sunk > 0) {
-        grounded += 1;
-        b.y += sunk * 0.62;
-        if (b.vy < 40) b.vy = Math.min(220, sunk * 9);
-        const shock = 1 - this.ranks.shocks * 0.12;
-        b.angVel += side * Math.min(sunk, 24) * 0.018 * shock;
-        const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 260;
-        b.vx += drive * dt;
-        b.angVel += gas * 1.35 * spec.air * dt;
-        if (this.brake) {
-          b.vx -= Math.sign(b.vx || 1) * 220 * dt;
-          b.angVel -= 2.1 * dt;
-        }
-        const ahead = this.terrain(b.x + 36) - this.terrain(b.x - 12);
-        if (ahead > 10) b.vx -= ahead * 0.85 * dt;
-        if (gas || Math.abs(b.vx) > 40) this.dust.push({ x: wx, y: floor + 2, life: 0.35 });
+    if (!this.airborne) {
+      const slope = Math.atan2(this.terrain(b.x + spec.base) - this.terrain(b.x - spec.base), spec.base * 2);
+      const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 200;
+      const brake = this.brake ? 260 : 0;
+      b.vx += (drive - brake - Math.sin(slope) * 340) * dt;
+      b.vx *= 1 - (0.4 + spec.grip * 0.12) * dt;
+      if (b.vx < -24) b.vx = -24;
+      b.x += b.vx * dt;
+      if (b.x < 90) {
+        b.x = 90;
+        b.vx = Math.max(0, b.vx);
       }
-    }
-    if (!grounded) {
-      b.angVel += (gas - this.brake) * 3.1 * spec.air * dt;
-      this.airSpin += b.angVel * dt;
+      const rise = this.terrain(b.x) - this.terrain(b.x - 14);
+      const climb = (rise / 14) * b.vx;
+      if (b.vx > 90 && this.terrain(b.x + 50) < this.terrain(b.x) - 18) {
+        this.airborne = true;
+        b.vy = climb;
+        b.angVel = gas ? 0.6 : 0;
+      } else {
+        this.stick();
+      }
+      if (gas && b.vx > 16) this.dust.push({ x: b.x - spec.base, y: this.terrain(b.x - spec.base) + 3, life: 0.28 });
     } else {
-      const turns = Math.floor(Math.abs(this.airSpin) / (Math.PI * 2));
-      if (turns > 0) {
-        this.flips += turns;
-        this.bank += turns * 4;
-        this.blip(520, 880);
+      b.vy -= 780 * dt;
+      b.angVel += (gas - this.brake) * 2.2 * spec.air * dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.angle += b.angVel * dt;
+      this.airSpin += b.angVel * dt;
+      const floor = this.terrain(b.x) + spec.wheel + 18;
+      if (b.vy < 0 && b.y <= floor) {
+        if (Math.cos(b.angle) < 0.15) {
+          this.finish();
+          return;
+        }
+        const turns = Math.floor(Math.abs(this.airSpin) / (Math.PI * 2));
+        if (turns > 0) {
+          this.flips += turns;
+          this.bank += turns * 4;
+          this.blip(520, 880);
+        }
+        this.airSpin = 0;
+        this.airborne = false;
+        b.vy = 0;
+        b.angVel = 0;
+        this.stick();
       }
-      this.airSpin = 0;
-      const drag = 0.22 + spec.grip * (1 + this.ranks.tires * 0.1) * 0.08;
-      b.vx *= 1 - drag * dt;
-    }
-    b.x += b.vx * dt;
-    b.y += b.vy * dt;
-    b.angle += b.angVel * dt;
-    b.angVel *= 0.992;
-    if (b.x < 40) {
-      b.x = 40;
-      b.vx = Math.max(0, b.vx);
     }
     if (gas) this.fuel -= (7.5 + spec.accel * 1.4) * dt;
     else if (Math.abs(b.vx) > 20) this.fuel -= 0.45 * dt;
     this.fuel = Math.max(0, this.fuel);
     this.collect();
-    const upright = Math.cos(b.angle);
-    if (grounded && upright < -0.25) this.wreckT += dt;
-    else this.wreckT = 0;
-    if (this.fuel <= 0 && Math.abs(b.vx) < 18) this.coastT += dt;
+    if (this.fuel <= 0 && Math.abs(b.vx) < 16) this.coastT += dt;
     else this.coastT = 0;
-    if (this.wreckT > 0.85 || this.coastT > 1.35 || b.y < this.terrain(b.x) - 420) this.finish();
+    if (this.coastT > 1.35 || b.y < this.terrain(b.x) - 520) this.finish();
     for (const puff of this.dust) puff.life -= dt;
     this.dust = this.dust.filter((puff) => puff.life > 0).slice(-24);
     this.hum(gas, Math.abs(b.vx));
@@ -373,23 +384,19 @@ export class RidgeClimb {
   }
 
   private scale() {
-    return Math.max(this.w, this.h) / 620;
+    return Math.min(this.w, this.h) / 250;
   }
 
   private sx(x: number) {
-    return (x - this.camX) * this.scale() + this.w * 0.28;
+    return (x - this.camX) * this.scale() + this.w * 0.34;
   }
 
   private sy(y: number) {
-    return this.h * 0.58 - (y - this.camY) * this.scale();
+    return this.h * 0.5 - (y - this.camY) * this.scale();
   }
 
   private draw() {
     const ctx = this.ctx;
-    const b = this.body;
-    const follow = 1 - Math.exp(-0.08);
-    this.camX += (b.x + b.vx * 0.18 - this.camX) * (this.mode === "play" ? follow : 1);
-    this.camY += (b.y - this.camY) * follow;
     const sky = ctx.createLinearGradient(0, 0, 0, this.h);
     sky.addColorStop(0, "#8ec6ef");
     sky.addColorStop(0.55, "#d7ecf8");
@@ -414,12 +421,10 @@ export class RidgeClimb {
     }
     this.drawBike();
     if (this.mode === "ready") {
-      ctx.fillStyle = "rgba(12,18,16,0.35)";
-      ctx.fillRect(0, 0, this.w, this.h);
       ctx.fillStyle = "#1b140c";
-      ctx.font = "700 28px Outfit, sans-serif";
+      ctx.font = "700 22px Outfit, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Hold gas", this.w / 2, this.h * 0.42);
+      ctx.fillText("Hold gas", this.w / 2, this.h * 0.22);
     }
   }
 
@@ -445,7 +450,7 @@ export class RidgeClimb {
     const right = this.camX + (this.w + 80) / s;
     ctx.beginPath();
     ctx.moveTo(this.sx(left), this.h + 40);
-    for (let x = left; x <= right; x += 10) ctx.lineTo(this.sx(x), this.sy(this.terrain(x)));
+    for (let x = left; x <= right; x += 4) ctx.lineTo(this.sx(x), this.sy(this.terrain(x)));
     ctx.lineTo(this.sx(right), this.h + 40);
     ctx.closePath();
     const dirt = ctx.createLinearGradient(0, this.h * 0.4, 0, this.h);
@@ -482,50 +487,186 @@ export class RidgeClimb {
 
   private drawBike() {
     const ctx = this.ctx;
-    const b = this.body;
     const spec = this.spec();
     const s = this.scale();
+    const rear = this.axle(-1);
+    const front = this.axle(1);
+    const angle = Math.atan2(front.y - rear.y, front.x - rear.x);
+    this.drawWheel(rear.x, rear.y, spec.wheel);
+    this.drawWheel(front.x, front.y, spec.wheel);
+    const mx = (rear.x + front.x) / 2;
+    const my = (rear.y + front.y) / 2;
     ctx.save();
-    ctx.translate(this.sx(b.x), this.sy(b.y));
-    ctx.rotate(-b.angle);
-    const base = spec.base * s;
-    const wheel = spec.wheel * s;
-    const wheelAt = (side: number) => {
-      ctx.save();
-      ctx.translate(side * base, 16 * s);
-      ctx.rotate(b.x / spec.wheel);
-      ctx.fillStyle = "#1b140c";
-      ctx.beginPath();
-      ctx.arc(0, 0, wheel, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#f4efe6";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(-wheel * 0.7, 0);
-      ctx.lineTo(wheel * 0.7, 0);
-      ctx.moveTo(0, -wheel * 0.7);
-      ctx.lineTo(0, wheel * 0.7);
-      ctx.stroke();
-      ctx.restore();
+    ctx.translate(this.sx(mx), this.sy(my));
+    ctx.rotate(-angle);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (spec.id === "truck") this.drawTruck(s);
+    else if (spec.id === "jeep") this.drawJeep(s);
+    else this.drawScrambler(s);
+    ctx.restore();
+  }
+
+  private axle(side: -1 | 1) {
+    const spec = this.spec();
+    const b = this.body;
+    const x = b.x + side * spec.base;
+    if (!this.airborne) return { x, y: this.terrain(x) + spec.wheel };
+    return {
+      x: b.x + Math.cos(b.angle) * side * spec.base,
+      y: b.y + Math.sin(b.angle) * side * spec.base * 0.25 - spec.wheel,
     };
-    ctx.strokeStyle = "#2a2118";
+  }
+
+  private drawWheel(x: number, y: number, radius: number) {
+    const ctx = this.ctx;
+    const px = this.sx(x);
+    const py = this.sy(y);
+    const rad = radius * this.scale() * 1.05;
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    ctx.beginPath();
+    ctx.ellipse(px, py + rad * 0.85, rad * 0.85, rad * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1a1a1a";
+    ctx.beginPath();
+    ctx.arc(px, py, rad, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#d7d0c4";
+    ctx.beginPath();
+    ctx.arc(px, py, rad * 0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(this.body.x / radius);
+    ctx.strokeStyle = "#3c3832";
+    ctx.lineWidth = Math.max(2, rad * 0.08);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * rad * 0.5, Math.sin(a) * rad * 0.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.fillStyle = "#f6b24a";
+    ctx.beginPath();
+    ctx.arc(px, py, rad * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawScrambler(s: number) {
+    const ctx = this.ctx;
+    const base = 38 * s;
+    ctx.strokeStyle = "#241c16";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-base, 0);
+    ctx.quadraticCurveTo(0, -34 * s, base, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(-base, 0, 20 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(base, 0, 20 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.fillStyle = "#2e2a26";
+    ctx.beginPath();
+    ctx.roundRect(-16 * s, -14 * s, 26 * s, 14 * s, 3 * s);
+    ctx.fill();
+    ctx.fillStyle = "#e23b32";
+    ctx.beginPath();
+    ctx.ellipse(4 * s, -24 * s, 20 * s, 9 * s, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1b140c";
+    ctx.beginPath();
+    ctx.ellipse(-14 * s, -22 * s, 14 * s, 5 * s, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#1b140c";
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    ctx.moveTo(16 * s, -28 * s);
+    ctx.lineTo(30 * s, -36 * s);
+    ctx.lineTo(34 * s, -32 * s);
+    ctx.stroke();
+    this.rider(s, -2 * s, -28 * s);
+  }
+
+  private drawJeep(s: number) {
+    const ctx = this.ctx;
+    const base = 48 * s;
+    ctx.fillStyle = "#3d7a4a";
+    ctx.beginPath();
+    ctx.roundRect(-base * 0.95, -30 * s, base * 1.9, 28 * s, 6 * s);
+    ctx.fill();
+    ctx.fillStyle = "#d7eef8";
+    ctx.beginPath();
+    ctx.moveTo(-4 * s, -28 * s);
+    ctx.lineTo(22 * s, -28 * s);
+    ctx.lineTo(30 * s, -10 * s);
+    ctx.lineTo(-4 * s, -10 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#1e3324";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.arc(-base, 0, 20 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(base, 0, 20 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.fillStyle = "#f4efe6";
+    ctx.beginPath();
+    ctx.arc(base * 0.72, -10 * s, 4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#1b140c";
+    ctx.fillRect(-base * 0.7, -8 * s, 16 * s, 6 * s);
+  }
+
+  private drawTruck(s: number) {
+    const ctx = this.ctx;
+    const base = 58 * s;
+    ctx.fillStyle = "#8d96a3";
+    ctx.beginPath();
+    ctx.roundRect(-base * 1.05, -22 * s, base * 1.15, 20 * s, 3 * s);
+    ctx.fill();
+    ctx.fillStyle = "#2f4f73";
+    ctx.beginPath();
+    ctx.roundRect(0, -44 * s, base * 0.92, 42 * s, 4 * s);
+    ctx.fill();
+    ctx.fillStyle = "#d5e8f5";
+    ctx.fillRect(base * 0.28, -36 * s, base * 0.42, 16 * s);
+    ctx.strokeStyle = "#1d3348";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.arc(-base, 0, 22 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(base * 0.2, 0, 22 * s, Math.PI, 0, true);
+    ctx.stroke();
+    ctx.fillStyle = "#1b140c";
+    ctx.fillRect(base * 0.55, -48 * s, 4 * s, 12 * s);
+    ctx.fillStyle = "#f4efe6";
+    ctx.beginPath();
+    ctx.arc(base * 0.78, -8 * s, 4 * s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private rider(s: number, x: number, y: number) {
+    const ctx = this.ctx;
+    ctx.strokeStyle = "#243044";
     ctx.lineWidth = 4 * s;
     ctx.beginPath();
-    ctx.moveTo(-base, 16 * s);
-    ctx.lineTo(base * 0.2, -6 * s);
-    ctx.lineTo(base, 16 * s);
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 8 * s, y + 16 * s);
+    ctx.moveTo(x + 2 * s, y + 6 * s);
+    ctx.lineTo(x + 18 * s, y + 2 * s);
     ctx.stroke();
-    ctx.fillStyle = spec.color;
-    if (spec.id === "truck") ctx.fillRect(-base * 0.2, -18 * s, base * 1.1, 22 * s);
-    else if (spec.id === "jeep") ctx.fillRect(-base * 0.15, -16 * s, base * 0.9, 18 * s);
-    else ctx.fillRect(-4 * s, -8 * s, 22 * s, 8 * s);
-    ctx.fillStyle = "#2a2118";
+    ctx.fillStyle = "#f6b24a";
     ctx.beginPath();
-    ctx.arc(base * 0.15, -20 * s, 6 * s, 0, Math.PI * 2);
+    ctx.arc(x + 2 * s, y - 6 * s, 6 * s, 0, Math.PI * 2);
     ctx.fill();
-    wheelAt(-1);
-    wheelAt(1);
-    ctx.restore();
+    ctx.fillStyle = "#1b140c";
+    ctx.fillRect(x - 4 * s, y - 8 * s, 12 * s, 4 * s);
   }
 
   private arm() {
