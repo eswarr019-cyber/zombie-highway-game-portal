@@ -9,6 +9,9 @@ export type RidgeHud = {
   flips: number;
   vehicle: string;
   best: number;
+  storm: number;
+  heat: number;
+  biome: string;
 };
 
 export type RidgeReport = {
@@ -72,6 +75,9 @@ export class RidgeClimb {
   private camY = 0;
   private viewX = 0;
   private spin = 0;
+  private storm = -260;
+  private heat = 0;
+  private boosts = new Set<number>();
   private readonly art: Record<VehicleId, HTMLImageElement> = {
     scrambler: new Image(),
     jeep: new Image(),
@@ -229,6 +235,9 @@ export class RidgeClimb {
     this.stick();
     this.camX = this.body.x;
     this.camY = this.terrain(this.body.x);
+    this.storm = this.body.x - 340;
+    this.heat = 0;
+    this.boosts.clear();
   }
 
   private stick() {
@@ -277,6 +286,11 @@ export class RidgeClimb {
     else if (Math.abs(b.vx) > 20) this.fuel -= 0.45 * dt;
     this.fuel = Math.max(0, this.fuel);
     this.collect();
+    this.gates();
+    this.heat = Math.max(0, Math.min(1, this.heat + (b.vx > 70 ? 0.45 : -0.35) * dt));
+    const chase = 46 + Math.min(220, Math.max(0, b.x) / 22);
+    this.storm += chase * dt;
+    if (b.x - spec.base < this.storm) this.finish();
     if (this.fuel <= 0 && Math.abs(b.vx) < 16) this.coastT += dt;
     else this.coastT = 0;
     if (this.coastT > 1.35 || b.y < this.terrain(b.x) - 520) this.finish();
@@ -301,11 +315,38 @@ export class RidgeClimb {
         this.fuel = Math.min(this.maxFuel, this.fuel + 28);
         this.blip(340, 520);
       } else {
-        this.bank += 1;
-        this.coins += 1;
+        const gain = 1 + Math.floor(this.heat * 3);
+        this.bank += gain;
+        this.coins += gain;
         this.blip(760, 1100);
       }
     }
+  }
+
+  private gates() {
+    const b = this.body;
+    const from = Math.floor(b.x / 260) - 1;
+    const to = from + 4;
+    for (let i = from; i <= to; i++) {
+      if (i < 2 || this.boosts.has(i) || this.hash(i, 11) < 0.62) continue;
+      const x = i * 260 + 30;
+      if (Math.abs(x - b.x) > 34) continue;
+      this.boosts.add(i);
+      b.vx += 110 + this.ranks.engine * 10;
+      this.heat = Math.min(1, this.heat + 0.3);
+      this.fuel = Math.min(this.maxFuel, this.fuel + 8);
+      this.blip(520, 860);
+    }
+  }
+
+  private zone() {
+    const index = Math.floor(Math.max(0, this.body.x) / 1200) % 4;
+    return [
+      { name: "Canyon", sky0: "#8ec6ef", sky1: "#f3e2c2", dirt: "#c4a36a", grass: "#7eaf55", deep: "#8b6244", far: "#9aadc0", tree: "#2f6b3a", sun: "#ffe7b0" },
+      { name: "Pines", sky0: "#6ea0c8", sky1: "#d7e6c4", dirt: "#8d6a42", grass: "#4e8a3c", deep: "#6d4e32", far: "#7f9484", tree: "#1d4a30", sun: "#fff4d2" },
+      { name: "Dusk", sky0: "#3d2b58", sky1: "#e39a68", dirt: "#a86b49", grass: "#6d7a3c", deep: "#7a4a34", far: "#6d5674", tree: "#243024", sun: "#ffb07a" },
+      { name: "Night", sky0: "#101722", sky1: "#24344c", dirt: "#3c4554", grass: "#2d4a38", deep: "#2a3038", far: "#1b2736", tree: "#132018", sun: "#e4ecff" },
+    ][index];
   }
 
   private drop(i: number): Pickup | null {
@@ -341,6 +382,9 @@ export class RidgeClimb {
       flips: this.flips,
       vehicle: spec.name,
       best: this.best,
+      storm: Math.max(0, Math.floor((this.body.x - this.storm) / 10)),
+      heat: Math.round(this.heat * 100),
+      biome: this.zone().name,
     });
   }
 
@@ -380,19 +424,21 @@ export class RidgeClimb {
     const fit = this.fitVehicle();
     this.viewX = fit.viewX;
     const ctx = this.ctx;
+    const zone = this.zone();
     const sky = ctx.createLinearGradient(0, 0, 0, this.h);
-    sky.addColorStop(0, "#8ec6ef");
-    sky.addColorStop(0.55, "#d7ecf8");
-    sky.addColorStop(1, "#f3e2c2");
+    sky.addColorStop(0, zone.sky0);
+    sky.addColorStop(0.62, zone.sky1);
+    sky.addColorStop(1, zone.dirt);
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, this.w, this.h);
-    ctx.fillStyle = "rgba(255,244,210,0.9)";
+    ctx.fillStyle = zone.sun;
     ctx.beginPath();
-    ctx.arc(this.w * 0.78, this.h * 0.16, 28, 0, Math.PI * 2);
+    ctx.arc(this.w * 0.78, this.h * 0.16, 26, 0, Math.PI * 2);
     ctx.fill();
     this.drawFar();
     this.drawGround();
     this.drawDrops();
+    this.drawGates();
     this.drawTrees();
     for (const puff of this.dust) {
       ctx.globalAlpha = puff.life * 2;
@@ -403,11 +449,12 @@ export class RidgeClimb {
       ctx.globalAlpha = 1;
     }
     this.drawBike();
+    this.drawStorm();
     if (this.mode === "ready") {
       ctx.fillStyle = "#1b140c";
       ctx.font = "700 22px Outfit, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Hold gas", this.w / 2, this.h * 0.22);
+      ctx.fillText("Hold gas. The storm is behind you.", this.w / 2, this.h * 0.22);
     }
   }
 
@@ -427,8 +474,8 @@ export class RidgeClimb {
       ctx.fillStyle = color;
       ctx.fill();
     };
-    ridge("#c5d5e2", 0.15, 26, horizon - 8);
-    ridge("#9aadc0", 0.28, 34, horizon - 2);
+    ridge(this.zone().far, 0.15, 26, horizon - 8);
+    ridge("#7d8b99", 0.28, 34, horizon - 2);
   }
 
   private drawGround() {
@@ -441,10 +488,11 @@ export class RidgeClimb {
     for (let x = left; x <= right; x += 6) ctx.lineTo(this.sx(x), this.sy(this.terrain(x)));
     ctx.lineTo(this.w, this.h + 40);
     ctx.closePath();
+    const zone = this.zone();
     const dirt = ctx.createLinearGradient(0, this.h * 0.35, 0, this.h);
-    dirt.addColorStop(0, "#7eaf55");
-    dirt.addColorStop(0.12, "#c4a36a");
-    dirt.addColorStop(1, "#8b6244");
+    dirt.addColorStop(0, zone.grass);
+    dirt.addColorStop(0.14, zone.dirt);
+    dirt.addColorStop(1, zone.deep);
     ctx.fillStyle = dirt;
     ctx.fill();
     ctx.beginPath();
@@ -457,7 +505,7 @@ export class RidgeClimb {
         started = true;
       } else ctx.lineTo(px, py);
     }
-    ctx.strokeStyle = "#6e9a45";
+    ctx.strokeStyle = zone.grass;
     ctx.lineWidth = 5;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -524,39 +572,87 @@ export class RidgeClimb {
 
   private drawScramblerBody(base: number, rad: number) {
     const ctx = this.ctx;
-    const s = rad / 16;
-    ctx.strokeStyle = "#2a241c";
-    ctx.lineWidth = 5 * s;
+    const s = Math.max(0.85, rad / 16);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
+    ctx.strokeStyle = "#c9c3b6";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.arc(-base, 0, rad * 1.22, Math.PI * 1.05, Math.PI * 1.85);
+    ctx.stroke();
+    ctx.strokeStyle = "#9aa0a6";
+    ctx.lineWidth = 6 * s;
+    ctx.beginPath();
+    ctx.moveTo(-base * 0.2, -rad * 0.45);
+    ctx.quadraticCurveTo(-base * 0.95, -rad * 0.2, -base * 1.55, rad * 0.02);
+    ctx.stroke();
+    ctx.fillStyle = "#2a241c";
+    ctx.beginPath();
+    ctx.ellipse(-base * 1.58, rad * 0.04, 5 * s, 3.2 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#241c14";
+    ctx.lineWidth = 7 * s;
     ctx.beginPath();
     ctx.moveTo(-base, 0);
-    ctx.lineTo(-base * 0.15, -rad * 1.7);
-    ctx.lineTo(base * 0.35, -rad * 1.15);
-    ctx.lineTo(base, 0);
-    ctx.moveTo(base * 0.2, -rad * 1.35);
-    ctx.lineTo(base * 0.72, -rad * 2.15);
+    ctx.lineTo(-base * 0.08, -rad * 0.95);
     ctx.stroke();
-    ctx.strokeStyle = "#8d8d8d";
-    ctx.lineWidth = 4 * s;
+    ctx.strokeStyle = "#f6b24a";
+    ctx.lineWidth = 3.5 * s;
     ctx.beginPath();
-    ctx.moveTo(-base * 0.15, -rad * 0.2);
-    ctx.quadraticCurveTo(-base * 1.15, -rad * 0.1, -base * 1.25, rad * 0.15);
+    ctx.moveTo(-base * 0.62, -rad * 0.28);
+    ctx.lineTo(-base * 0.22, -rad * 1.45);
     ctx.stroke();
+    ctx.strokeStyle = "#1b140c";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(-base * 0.08, -rad * 0.95);
+    ctx.lineTo(-base * 0.22, -rad * 1.95);
+    ctx.lineTo(base * 0.08, -rad * 1.2);
+    ctx.lineTo(base * 0.42, -rad * 0.72);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = "#2c3138";
+    ctx.beginPath();
+    ctx.roundRect(-base * 0.32, -rad * 1.25, base * 0.62, rad * 0.72, 5 * s);
+    ctx.fill();
     ctx.fillStyle = "#e23b32";
+    ctx.fillRect(-base * 0.2, -rad * 1.05, base * 0.2, rad * 0.28);
+    ctx.fillStyle = "#d62828";
     ctx.beginPath();
-    ctx.ellipse(base * 0.05, -rad * 1.55, rad * 1.15, rad * 0.48, -0.35, 0, Math.PI * 2);
+    ctx.ellipse(0, -rad * 1.95, rad * 1.2, rad * 0.5, -0.42, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#f4efe6";
+    ctx.font = `700 ${Math.round(10 * s)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("R", rad * 0.05, -rad * 1.82);
+    ctx.fillStyle = "#1b140c";
     ctx.beginPath();
-    ctx.ellipse(-base * 0.28, -rad * 1.35, rad * 0.85, rad * 0.28, -0.1, 0, Math.PI * 2);
+    ctx.ellipse(-base * 0.38, -rad * 1.62, rad * 0.95, rad * 0.24, -0.18, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#1b140c";
-    ctx.lineWidth = 3 * s;
+    ctx.strokeStyle = "#d7d2c8";
+    ctx.lineWidth = 4 * s;
     ctx.beginPath();
-    ctx.arc(-base, -rad * 0.15, rad * 1.05, Math.PI, 0, true);
+    ctx.moveTo(base, 0);
+    ctx.lineTo(base * 0.58, -rad * 2.2);
+    ctx.moveTo(base * 0.08, rad * 0.02);
+    ctx.lineTo(base * 0.46, -rad * 2.05);
     ctx.stroke();
-    this.rider(s, -base * 0.05, -rad * 1.7);
+    ctx.strokeStyle = "#e23b32";
+    ctx.lineWidth = 4 * s;
+    ctx.beginPath();
+    ctx.arc(base, 0, rad * 1.18, -2.4, -0.55);
+    ctx.stroke();
+    ctx.strokeStyle = "#1b140c";
+    ctx.lineWidth = 3.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(base * 0.52, -rad * 2.2);
+    ctx.lineTo(base * 0.95, -rad * 2.45);
+    ctx.stroke();
+    ctx.fillStyle = "#f6e7a2";
+    ctx.beginPath();
+    ctx.arc(base * 0.7, -rad * 1.55, rad * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+    this.rider(s, -base * 0.05, -rad * 1.72);
   }
 
   private drawJeepBody(base: number, rad: number) {
@@ -603,23 +699,87 @@ export class RidgeClimb {
 
   private rider(s: number, x: number, y: number) {
     const ctx = this.ctx;
-    ctx.strokeStyle = "#f4efe6";
-    ctx.lineWidth = 4 * s;
     ctx.lineCap = "round";
+    ctx.strokeStyle = "#1b140c";
+    ctx.lineWidth = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + 10 * s, y + 18 * s);
-    ctx.moveTo(x + 2 * s, y + 6 * s);
-    ctx.lineTo(x + 22 * s, y - 2 * s);
+    ctx.moveTo(x - 2 * s, y + 4 * s);
+    ctx.lineTo(x - 18 * s, y + 16 * s);
+    ctx.lineTo(x - 6 * s, y + 24 * s);
+    ctx.stroke();
+    ctx.lineWidth = 4 * s;
+    ctx.beginPath();
+    ctx.moveTo(x - 6 * s, y + 24 * s);
+    ctx.lineTo(x + 6 * s, y + 26 * s);
+    ctx.stroke();
+    ctx.strokeStyle = "#f7f1e8";
+    ctx.lineWidth = 8 * s;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 2 * s);
+    ctx.quadraticCurveTo(x + 10 * s, y - 8 * s, x + 8 * s, y - 22 * s);
+    ctx.stroke();
+    ctx.strokeStyle = "#e23b32";
+    ctx.lineWidth = 2.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(x + 2 * s, y - 2 * s);
+    ctx.lineTo(x + 8 * s, y - 16 * s);
+    ctx.stroke();
+    ctx.strokeStyle = "#f7f1e8";
+    ctx.lineWidth = 4.5 * s;
+    ctx.beginPath();
+    ctx.moveTo(x + 6 * s, y - 16 * s);
+    ctx.lineTo(x + 30 * s, y - 6 * s);
     ctx.stroke();
     ctx.fillStyle = "#f6b24a";
     ctx.beginPath();
-    ctx.arc(x + 2 * s, y - 8 * s, 7 * s, 0, Math.PI * 2);
+    ctx.arc(x + 10 * s, y - 30 * s, 8.5 * s, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#1b140c";
-    ctx.lineWidth = 2 * s;
+    ctx.fillStyle = "#1b140c";
     ctx.beginPath();
-    ctx.arc(x + 4 * s, y - 8 * s, 4 * s, -0.4, 0.8);
+    ctx.ellipse(x + 14 * s, y - 29 * s, 4.5 * s, 3.2 * s, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  private drawGates() {
+    const ctx = this.ctx;
+    const from = Math.floor((this.camX - 80) / 260) - 1;
+    const to = from + 6;
+    for (let i = from; i <= to; i++) {
+      if (i < 2 || this.boosts.has(i) || this.hash(i, 11) < 0.62) continue;
+      const x = i * 260 + 30;
+      const y = this.terrain(x) + 28;
+      const px = this.sx(x);
+      const py = this.sy(y);
+      ctx.strokeStyle = "rgba(246,178,74,0.95)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(px - 16, this.sy(this.terrain(x)));
+      ctx.lineTo(px - 16, py - 18);
+      ctx.lineTo(px + 16, py - 18);
+      ctx.lineTo(px + 16, this.sy(this.terrain(x)));
+      ctx.stroke();
+      ctx.fillStyle = "rgba(246,226,160,0.85)";
+      ctx.beginPath();
+      ctx.arc(px, py - 8, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawStorm() {
+    const edge = this.sx(this.storm);
+    if (edge <= 0) return;
+    const ctx = this.ctx;
+    const wash = ctx.createLinearGradient(0, 0, edge, 0);
+    wash.addColorStop(0, "rgba(12,10,18,0.78)");
+    wash.addColorStop(0.78, "rgba(28,22,40,0.4)");
+    wash.addColorStop(1, "rgba(246,178,74,0)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 0, edge, this.h);
+    ctx.strokeStyle = "rgba(246,178,74,0.9)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(edge, 0);
+    ctx.lineTo(edge, this.h);
     ctx.stroke();
   }
 

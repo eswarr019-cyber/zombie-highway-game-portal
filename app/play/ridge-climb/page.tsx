@@ -49,7 +49,7 @@ export default function RidgePage() {
         <div className="absolute top-3 right-3 left-3 flex items-start justify-between">
           <div className="rounded-xl bg-black/55 px-3 py-2 text-[#f4efe6]">
             <p className="text-3xl font-black leading-none">{hud?.distance ?? 0}m</p>
-            <p className="text-[11px] text-[#c8bfb2]">{hud?.vehicle ?? 'Scrambler'} · {hud?.speed ?? 0} · {hud?.flips ?? 0} flips</p>
+            <p className="text-[11px] text-[#c8bfb2]">{hud?.biome ?? 'Canyon'} · storm {hud?.storm ?? 0}m · heat {hud?.heat ?? 0}</p>
             <p className="text-[11px] text-[#f6b24a]">{hud?.coins ?? 0} coins · best {hud?.best ?? 0}m</p>
             <div className="mt-1 h-1.5 w-28 overflow-hidden rounded-full bg-white/15">
               <div className="h-full bg-[#e85d4c]" style={{ width: `${fuel}%` }} />
