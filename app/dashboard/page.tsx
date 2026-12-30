@@ -15,7 +15,7 @@ type Game = {
 
 const FALLBACK: Game[] = [
   { id: 'night-shift', title: 'Night Shift', description: 'Eyes flare before the rush. Gold caches refill the gun. The night thickens, then breathes.', status: 'Play now', image_url: '/covers/night-shift.jpg', playable: true, play_path: '/play/night-shift' },
-  { id: 'ridge-climb', title: 'Ridge Climb', description: 'A storm chases the rear wheel. Hit the gates, keep the heat, and stay ahead.', status: 'Play now', image_url: '/covers/ridge-climb.jpg', playable: true, play_path: '/play/ridge-climb' },
+  { id: 'ridge-climb', title: 'Ridge Climb', description: 'The ridge gets steeper and never repeats. Stay ahead of the storm.', status: 'Play now', image_url: '/covers/ridge-climb.jpg', playable: true, play_path: '/play/ridge-climb' },
   { id: 'beat-lane', title: 'Beat Lane', description: 'One tap, on the beat. Miss it and the lane ends.', status: 'Next', image_url: '/covers/beat-lane.jpg', playable: false, play_path: null },
   { id: 'yard-line', title: 'Yard Line', description: 'Keep the path. Place lamps before the next wave crosses the yard.', status: 'Next', image_url: '/covers/yard-line.jpg', playable: false, play_path: null },
   { id: 'cold-deck', title: 'Cold Deck', description: 'A short card run. Build a hand, then spend it before the table turns.', status: 'Next', image_url: '/covers/cold-deck.jpg', playable: false, play_path: null },
@@ -93,7 +93,7 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {games.map((game) => {
             const card = game.id === 'ridge-climb'
-              ? { ...game, title: 'Ridge Climb', description: 'A storm chases the rear wheel. Hit the gates, keep the heat, and stay ahead.', status: 'Play now', playable: true, play_path: '/play/ridge-climb' }
+              ? { ...game, title: 'Ridge Climb', description: 'The ridge gets steeper and never repeats. Stay ahead of the storm.', status: 'Play now', playable: true, play_path: '/play/ridge-climb' }
               : game;
             return (
             <div key={card.id} className="bg-[#17131f] border border-white/10 rounded-2xl overflow-hidden">

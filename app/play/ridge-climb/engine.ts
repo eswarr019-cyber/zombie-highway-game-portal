@@ -340,13 +340,31 @@ export class RidgeClimb {
   }
 
   private zone() {
-    const index = Math.floor(Math.max(0, this.body.x) / 1200) % 4;
-    return [
-      { name: "Canyon", sky0: "#8ec6ef", sky1: "#f3e2c2", dirt: "#c4a36a", grass: "#7eaf55", deep: "#8b6244", far: "#9aadc0", tree: "#2f6b3a", sun: "#ffe7b0" },
-      { name: "Pines", sky0: "#6ea0c8", sky1: "#d7e6c4", dirt: "#8d6a42", grass: "#4e8a3c", deep: "#6d4e32", far: "#7f9484", tree: "#1d4a30", sun: "#fff4d2" },
-      { name: "Dusk", sky0: "#3d2b58", sky1: "#e39a68", dirt: "#a86b49", grass: "#6d7a3c", deep: "#7a4a34", far: "#6d5674", tree: "#243024", sun: "#ffb07a" },
-      { name: "Night", sky0: "#101722", sky1: "#24344c", dirt: "#3c4554", grass: "#2d4a38", deep: "#2a3038", far: "#1b2736", tree: "#132018", sun: "#e4ecff" },
-    ][index];
+    const stage = Math.floor(Math.max(0, this.body.x) / 1400);
+    const road = [
+      { name: "1 Canyon", sky0: "#8ec6ef", sky1: "#f3e2c2", dirt: "#c4a36a", grass: "#7eaf55", deep: "#8b6244", far: "#9aadc0", tree: "#2f6b3a", sun: "#ffe7b0" },
+      { name: "2 Pines", sky0: "#6ea0c8", sky1: "#d7e6c4", dirt: "#8d6a42", grass: "#4e8a3c", deep: "#6d4e32", far: "#7f9484", tree: "#1d4a30", sun: "#fff4d2" },
+      { name: "3 Switchbacks", sky0: "#d7c39a", sky1: "#efe0c4", dirt: "#b88858", grass: "#8a9a48", deep: "#7a5a34", far: "#b3a48c", tree: "#5a6a32", sun: "#fff1c4" },
+      { name: "4 Dusk ridge", sky0: "#3d2b58", sky1: "#e39a68", dirt: "#a86b49", grass: "#6d7a3c", deep: "#7a4a34", far: "#6d5674", tree: "#243024", sun: "#ffb07a" },
+      { name: "5 Night cut", sky0: "#101722", sky1: "#24344c", dirt: "#3c4554", grass: "#2d4a38", deep: "#2a3038", far: "#1b2736", tree: "#132018", sun: "#e4ecff" },
+      { name: "6 Storm shelf", sky0: "#2a3344", sky1: "#6d7c88", dirt: "#6a6258", grass: "#5d6a48", deep: "#4a433c", far: "#4e5a66", tree: "#2a3328", sun: "#d5dde4" },
+      { name: "7 Ice", sky0: "#d5e4ee", sky1: "#f4f7fb", dirt: "#c5d0d8", grass: "#eef3f6", deep: "#8ea0ae", far: "#b7c6d2", tree: "#6d8aa0", sun: "#ffffff" },
+      { name: "8 Broken road", sky0: "#4a342c", sky1: "#c47a52", dirt: "#8a4e32", grass: "#6a5a32", deep: "#5a3424", far: "#7a5348", tree: "#3a2a22", sun: "#ffd0a0" },
+    ];
+    if (stage < road.length) return road[stage];
+    const n = stage - road.length;
+    const dark = Math.max(8, 22 - n * 2);
+    return {
+      name: `${stage + 1} High ridge`,
+      sky0: `rgb(${dark},${dark + 4},${dark + 16})`,
+      sky1: `rgb(${dark + 28},${dark + 18},${dark + 12})`,
+      dirt: `rgb(${90 - Math.min(40, n * 4)},${62 - Math.min(24, n * 2)},${48 - Math.min(16, n)})`,
+      grass: `rgb(${70 - Math.min(30, n * 3)},${64 - Math.min(20, n)},${40})`,
+      deep: "#2a221c",
+      far: `rgb(${40 + (n % 5) * 4},${36},${48})`,
+      tree: "#1a1814",
+      sun: n % 2 === 0 ? "#ffb07a" : "#dfe7ff",
+    };
   }
 
   private drop(i: number): Pickup | null {
@@ -389,9 +407,20 @@ export class RidgeClimb {
   }
 
   private terrain(x: number) {
-    const hills = Math.sin(x * 0.011) * 54 + Math.sin(x * 0.0041 + 0.6) * 96 + Math.sin(x * 0.023) * 16;
-    const teeth = Math.sin(x * 0.008) ** 2 * 38;
-    return 180 + hills * 0.42 + teeth;
+    const travel = Math.max(0, x);
+    const hard = Math.min(7, travel / 1400);
+    const wave =
+      Math.sin(travel * (0.0065 + hard * 0.0018)) * (34 + hard * 26) +
+      Math.sin(travel * (0.014 + hard * 0.0045) + 0.8) * (12 + hard * 18) +
+      Math.sin(travel * (0.0028 + hard * 0.00035) + 1.4) * (42 + hard * 20);
+    const span = 480;
+    const chunk = Math.floor(travel / span);
+    const along = (travel - chunk * span) / span;
+    const kind = this.hash(chunk, 4);
+    const bell = Math.sin(along * Math.PI);
+    const rise = (18 + hard * 16) * bell;
+    const feature = kind > 0.72 ? -rise : kind > 0.38 ? rise * 0.65 : rise * 0.2;
+    return 210 + wave * 0.5 + feature;
   }
 
   private hash(x: number, y: number) {
@@ -539,7 +568,7 @@ export class RidgeClimb {
   private fitVehicle() {
     const spec = this.spec();
     const scale = this.scale();
-    const tail = (spec.base + spec.wheel) * scale + 36;
+    const tail = (spec.base * 1.75 + spec.wheel) * scale + 28;
     const nose = (spec.base + spec.wheel) * scale + 48;
     let mid = this.w * 0.42;
     mid = Math.max(tail, Math.min(this.w - nose, mid));
@@ -572,87 +601,95 @@ export class RidgeClimb {
 
   private drawScramblerBody(base: number, rad: number) {
     const ctx = this.ctx;
-    const s = Math.max(0.85, rad / 16);
+    const s = Math.max(0.9, rad / 16);
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    ctx.strokeStyle = "#c9c3b6";
-    ctx.lineWidth = 5 * s;
+    ctx.fillStyle = "#b7b1a6";
     ctx.beginPath();
-    ctx.arc(-base, 0, rad * 1.22, Math.PI * 1.05, Math.PI * 1.85);
-    ctx.stroke();
-    ctx.strokeStyle = "#9aa0a6";
-    ctx.lineWidth = 6 * s;
-    ctx.beginPath();
-    ctx.moveTo(-base * 0.2, -rad * 0.45);
-    ctx.quadraticCurveTo(-base * 0.95, -rad * 0.2, -base * 1.55, rad * 0.02);
-    ctx.stroke();
+    ctx.ellipse(-base * 1.42, -rad * 0.05, rad * 0.62, rad * 0.22, 0.15, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = "#2a241c";
     ctx.beginPath();
-    ctx.ellipse(-base * 1.58, rad * 0.04, 5 * s, 3.2 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(-base * 1.78, rad * 0.02, rad * 0.16, rad * 0.12, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = "#241c14";
+    ctx.strokeStyle = "#3a332c";
     ctx.lineWidth = 7 * s;
     ctx.beginPath();
     ctx.moveTo(-base, 0);
-    ctx.lineTo(-base * 0.08, -rad * 0.95);
+    ctx.lineTo(-base * 0.05, -rad * 0.9);
     ctx.stroke();
-    ctx.strokeStyle = "#f6b24a";
-    ctx.lineWidth = 3.5 * s;
+    ctx.strokeStyle = "#e7b04a";
+    ctx.lineWidth = 4 * s;
     ctx.beginPath();
-    ctx.moveTo(-base * 0.62, -rad * 0.28);
-    ctx.lineTo(-base * 0.22, -rad * 1.45);
+    ctx.moveTo(-base * 0.55, -rad * 0.22);
+    ctx.lineTo(-base * 0.16, -rad * 1.35);
     ctx.stroke();
-    ctx.strokeStyle = "#1b140c";
-    ctx.lineWidth = 5 * s;
+    ctx.fillStyle = "#1c1814";
     ctx.beginPath();
-    ctx.moveTo(-base * 0.08, -rad * 0.95);
-    ctx.lineTo(-base * 0.22, -rad * 1.95);
-    ctx.lineTo(base * 0.08, -rad * 1.2);
-    ctx.lineTo(base * 0.42, -rad * 0.72);
+    ctx.moveTo(-base * 0.08, -rad * 0.85);
+    ctx.lineTo(-base * 0.28, -rad * 1.9);
+    ctx.lineTo(base * 0.12, -rad * 1.15);
+    ctx.lineTo(base * 0.48, -rad * 0.62);
     ctx.closePath();
-    ctx.stroke();
-    ctx.fillStyle = "#2c3138";
-    ctx.beginPath();
-    ctx.roundRect(-base * 0.32, -rad * 1.25, base * 0.62, rad * 0.72, 5 * s);
     ctx.fill();
-    ctx.fillStyle = "#e23b32";
-    ctx.fillRect(-base * 0.2, -rad * 1.05, base * 0.2, rad * 0.28);
-    ctx.fillStyle = "#d62828";
+    ctx.fillStyle = "#343a42";
     ctx.beginPath();
-    ctx.ellipse(0, -rad * 1.95, rad * 1.2, rad * 0.5, -0.42, 0, Math.PI * 2);
+    ctx.roundRect(-base * 0.34, -rad * 1.22, base * 0.7, rad * 0.78, 6 * s);
+    ctx.fill();
+    ctx.strokeStyle = "#1b140c";
+    ctx.lineWidth = 2 * s;
+    for (let fin = 0; fin < 4; fin++) {
+      const finY = -rad * 1.08 + fin * rad * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(-base * 0.28, finY);
+      ctx.lineTo(base * 0.22, finY);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#c42722";
+    ctx.beginPath();
+    ctx.ellipse(-base * 0.02, -rad * 1.95, rad * 1.25, rad * 0.52, -0.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#f4efe6";
-    ctx.font = `700 ${Math.round(10 * s)}px sans-serif`;
-    ctx.textAlign = "center";
-    ctx.fillText("R", rad * 0.05, -rad * 1.82);
-    ctx.fillStyle = "#1b140c";
     ctx.beginPath();
-    ctx.ellipse(-base * 0.38, -rad * 1.62, rad * 0.95, rad * 0.24, -0.18, 0, Math.PI * 2);
+    ctx.roundRect(-rad * 0.05, -rad * 2.18, rad * 0.72, rad * 0.46, 3 * s);
     ctx.fill();
-    ctx.strokeStyle = "#d7d2c8";
-    ctx.lineWidth = 4 * s;
+    ctx.fillStyle = "#1b140c";
+    ctx.font = `700 ${Math.round(11 * s)}px sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText("7", rad * 0.3, -rad * 1.84);
+    ctx.fillStyle = "#16120e";
     ctx.beginPath();
-    ctx.moveTo(base, 0);
-    ctx.lineTo(base * 0.58, -rad * 2.2);
-    ctx.moveTo(base * 0.08, rad * 0.02);
-    ctx.lineTo(base * 0.46, -rad * 2.05);
+    ctx.ellipse(-base * 0.42, -rad * 1.58, rad * 1.05, rad * 0.26, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#d9d3c8";
+    ctx.lineWidth = 5 * s;
+    ctx.beginPath();
+    ctx.moveTo(base * 0.08, 0);
+    ctx.lineTo(base * 0.5, -rad * 2.15);
+    ctx.moveTo(base * 0.95, 0);
+    ctx.lineTo(base * 0.62, -rad * 2.25);
     ctx.stroke();
-    ctx.strokeStyle = "#e23b32";
-    ctx.lineWidth = 4 * s;
+    ctx.strokeStyle = "#c42722";
+    ctx.lineWidth = 5 * s;
     ctx.beginPath();
-    ctx.arc(base, 0, rad * 1.18, -2.4, -0.55);
+    ctx.arc(base, 0, rad * 1.18, -2.35, -0.5);
     ctx.stroke();
     ctx.strokeStyle = "#1b140c";
-    ctx.lineWidth = 3.5 * s;
+    ctx.lineWidth = 4 * s;
     ctx.beginPath();
-    ctx.moveTo(base * 0.52, -rad * 2.2);
-    ctx.lineTo(base * 0.95, -rad * 2.45);
+    ctx.moveTo(base * 0.55, -rad * 2.2);
+    ctx.lineTo(base * 1.05, -rad * 2.55);
     ctx.stroke();
     ctx.fillStyle = "#f6e7a2";
     ctx.beginPath();
-    ctx.arc(base * 0.7, -rad * 1.55, rad * 0.24, 0, Math.PI * 2);
+    ctx.arc(base * 0.72, -rad * 1.45, rad * 0.22, 0, Math.PI * 2);
     ctx.fill();
-    this.rider(s, -base * 0.05, -rad * 1.72);
+    ctx.strokeStyle = "#c9c3b6";
+    ctx.lineWidth = 4 * s;
+    ctx.beginPath();
+    ctx.arc(-base, 0, rad * 1.15, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    this.rider(s, -base * 0.08, -rad * 1.7);
   }
 
   private drawJeepBody(base: number, rad: number) {
@@ -700,43 +737,43 @@ export class RidgeClimb {
   private rider(s: number, x: number, y: number) {
     const ctx = this.ctx;
     ctx.lineCap = "round";
-    ctx.strokeStyle = "#1b140c";
+    ctx.lineJoin = "round";
+    ctx.fillStyle = "#1b140c";
+    ctx.beginPath();
+    ctx.moveTo(x - 2 * s, y + 2 * s);
+    ctx.lineTo(x - 20 * s, y + 16 * s);
+    ctx.lineTo(x - 8 * s, y + 26 * s);
+    ctx.lineTo(x + 4 * s, y + 24 * s);
+    ctx.lineTo(x - 4 * s, y + 14 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#f7f1e8";
+    ctx.beginPath();
+    ctx.moveTo(x - 2 * s, y + 2 * s);
+    ctx.quadraticCurveTo(x + 16 * s, y - 6 * s, x + 10 * s, y - 24 * s);
+    ctx.lineTo(x + 2 * s, y - 20 * s);
+    ctx.quadraticCurveTo(x + 4 * s, y - 4 * s, x - 4 * s, y + 6 * s);
+    ctx.fill();
+    ctx.fillStyle = "#c42722";
+    ctx.beginPath();
+    ctx.moveTo(x + 2 * s, y - 4 * s);
+    ctx.lineTo(x + 10 * s, y - 16 * s);
+    ctx.lineTo(x + 6 * s, y - 18 * s);
+    ctx.lineTo(x - 1 * s, y - 6 * s);
+    ctx.fill();
+    ctx.strokeStyle = "#f7f1e8";
     ctx.lineWidth = 5 * s;
     ctx.beginPath();
-    ctx.moveTo(x - 2 * s, y + 4 * s);
-    ctx.lineTo(x - 18 * s, y + 16 * s);
-    ctx.lineTo(x - 6 * s, y + 24 * s);
-    ctx.stroke();
-    ctx.lineWidth = 4 * s;
-    ctx.beginPath();
-    ctx.moveTo(x - 6 * s, y + 24 * s);
-    ctx.lineTo(x + 6 * s, y + 26 * s);
-    ctx.stroke();
-    ctx.strokeStyle = "#f7f1e8";
-    ctx.lineWidth = 8 * s;
-    ctx.beginPath();
-    ctx.moveTo(x, y + 2 * s);
-    ctx.quadraticCurveTo(x + 10 * s, y - 8 * s, x + 8 * s, y - 22 * s);
-    ctx.stroke();
-    ctx.strokeStyle = "#e23b32";
-    ctx.lineWidth = 2.5 * s;
-    ctx.beginPath();
-    ctx.moveTo(x + 2 * s, y - 2 * s);
-    ctx.lineTo(x + 8 * s, y - 16 * s);
-    ctx.stroke();
-    ctx.strokeStyle = "#f7f1e8";
-    ctx.lineWidth = 4.5 * s;
-    ctx.beginPath();
-    ctx.moveTo(x + 6 * s, y - 16 * s);
-    ctx.lineTo(x + 30 * s, y - 6 * s);
+    ctx.moveTo(x + 8 * s, y - 16 * s);
+    ctx.lineTo(x + 32 * s, y - 4 * s);
     ctx.stroke();
     ctx.fillStyle = "#f6b24a";
     ctx.beginPath();
-    ctx.arc(x + 10 * s, y - 30 * s, 8.5 * s, 0, Math.PI * 2);
+    ctx.arc(x + 12 * s, y - 32 * s, 9 * s, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = "#1b140c";
     ctx.beginPath();
-    ctx.ellipse(x + 14 * s, y - 29 * s, 4.5 * s, 3.2 * s, 0.3, 0, Math.PI * 2);
+    ctx.ellipse(x + 16 * s, y - 31 * s, 5 * s, 3.4 * s, 0.25, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -831,13 +868,27 @@ export class RidgeClimb {
       const y = this.terrain(x);
       const px = this.sx(x);
       const py = this.sy(y);
+      const stage = Math.floor(Math.max(0, x) / 1400);
+      const tree = this.zone().tree;
+      const rock = this.hash(i, 2) < Math.min(0.55, stage * 0.08);
+      if (rock) {
+        ctx.fillStyle = stage > 5 ? "#d5dee6" : "#8a7560";
+        ctx.beginPath();
+        ctx.moveTo(px - 10 * s, py);
+        ctx.lineTo(px - 4 * s, py - 12 * s);
+        ctx.lineTo(px + 12 * s, py);
+        ctx.fill();
+        continue;
+      }
       ctx.fillStyle = "#6b4a32";
       ctx.fillRect(px - 2 * s, py - 16 * s, 4 * s, 16 * s);
-      ctx.fillStyle = "#2f6b3a";
+      ctx.fillStyle = tree;
+      const tall = 28 + Math.min(stage, 6) * 4;
+      const spread = (10 + Math.min(stage, 5)) * s;
       ctx.beginPath();
-      ctx.moveTo(px, py - 42 * s);
-      ctx.lineTo(px - 14 * s, py - 12 * s);
-      ctx.lineTo(px + 14 * s, py - 12 * s);
+      ctx.moveTo(px, py - (tall + 14) * s);
+      ctx.lineTo(px - spread, py - 12 * s);
+      ctx.lineTo(px + spread, py - 12 * s);
       ctx.fill();
     }
   }
