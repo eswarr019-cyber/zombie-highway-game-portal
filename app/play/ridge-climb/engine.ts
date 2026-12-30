@@ -52,6 +52,11 @@ export class RidgeClimb {
   private h = 1;
   private gas = 0;
   private brake = 0;
+  private holdGas = 0;
+  private holdBrake = 0;
+  private touchGas = 0;
+  private touchBrake = 0;
+  private pointers = new Map<number, "gas" | "brake">();
   private body: Body = { x: 80, y: 200, vx: 0, vy: 0, angle: 0, angVel: 0 };
   private fuel = 100;
   private maxFuel = 100;
@@ -115,15 +120,17 @@ export class RidgeClimb {
     window.addEventListener("resize", this.onResize);
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);
+    this.canvas.addEventListener("pointerdown", this.onSideDown);
+    this.canvas.addEventListener("pointerup", this.onSideUp);
+    this.canvas.addEventListener("pointercancel", this.onSideUp);
     const probe = {
       getYaw: () => this.body.angle,
       getSpeed: () => this.body.vx,
       getX: () => this.body.x,
       setKeys: (codes: string[]) => {
-        this.gas = codes.some((code) => code === "KeyD" || code === "ArrowRight" || code === "KeyW") ? 1 : 0;
-        this.brake = codes.some((code) => code === "KeyA" || code === "ArrowLeft" || code === "KeyS") ? 1 : 0;
-        if (this.gas) this.arm();
-        if (this.mode === "ready" && (this.gas || this.brake)) this.mode = "play";
+        this.holdGas = codes.some((code) => code === "KeyD" || code === "ArrowRight" || code === "KeyW") ? 1 : 0;
+        this.holdBrake = codes.some((code) => code === "KeyA" || code === "ArrowLeft" || code === "KeyS") ? 1 : 0;
+        this.applyInput();
       },
     };
     (window as unknown as { __controlsTest?: typeof probe }).__controlsTest = probe;
@@ -137,6 +144,9 @@ export class RidgeClimb {
     window.removeEventListener("resize", this.onResize);
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
+    this.canvas.removeEventListener("pointerdown", this.onSideDown);
+    this.canvas.removeEventListener("pointerup", this.onSideUp);
+    this.canvas.removeEventListener("pointercancel", this.onSideUp);
     this.engineOsc?.stop();
     this.grit?.stop();
     const probe = (window as unknown as { __controlsTest?: { getX?: () => number } }).__controlsTest;
@@ -144,20 +154,51 @@ export class RidgeClimb {
   }
 
   setGas(value: number) {
-    this.gas = value > 0 ? 1 : 0;
-    if (this.gas) {
+    this.holdGas = value > 0 ? 1 : 0;
+    this.applyInput();
+  }
+
+  setBrake(value: number) {
+    this.holdBrake = value > 0 ? 1 : 0;
+    this.applyInput();
+  }
+
+  private applyInput() {
+    this.gas = this.holdGas || this.touchGas ? 1 : 0;
+    this.brake = this.holdBrake || this.touchBrake ? 1 : 0;
+    if (this.gas || this.brake) {
       this.arm();
       if (this.mode === "ready") this.mode = "play";
     }
   }
 
-  setBrake(value: number) {
-    this.brake = value > 0 ? 1 : 0;
-    if (this.brake && this.mode === "ready") this.mode = "play";
+  private readonly onSideDown = (event: PointerEvent) => {
+    const rect = this.canvas.getBoundingClientRect();
+    const x = event.clientX - rect.left;
+    this.pointers.set(event.pointerId, x < rect.width * 0.46 ? "brake" : "gas");
+    this.canvas.setPointerCapture(event.pointerId);
+    this.readTouch();
+  };
+
+  private readonly onSideUp = (event: PointerEvent) => {
+    this.pointers.delete(event.pointerId);
+    this.readTouch();
+  };
+
+  private readTouch() {
+    const sides = [...this.pointers.values()];
+    this.touchGas = sides.includes("gas") ? 1 : 0;
+    this.touchBrake = sides.includes("brake") ? 1 : 0;
+    this.applyInput();
   }
 
   pause() {
     if (this.mode === "play" || this.mode === "ready") this.mode = "pause";
+    this.holdGas = 0;
+    this.holdBrake = 0;
+    this.touchGas = 0;
+    this.touchBrake = 0;
+    this.pointers.clear();
     this.gas = 0;
     this.brake = 0;
     this.hum(0, 0);
@@ -240,22 +281,47 @@ export class RidgeClimb {
     this.body.vy = 0;
     this.body.angVel = 0;
     this.airborne = false;
-    this.stick();
+    const spec = this.spec();
+    const rear = this.terrain(this.body.x - spec.base);
+    const front = this.terrain(this.body.x + spec.base);
+    this.body.angle = Math.atan2(front - rear, spec.base * 2);
+    this.body.y = (rear + front) / 2 + spec.wheel;
     this.camX = this.body.x;
-    this.camY = this.terrain(this.body.x);
-    this.smoothY = this.camY;
+    this.camY = this.body.y;
+    this.smoothY = this.body.y;
     this.pose = 0;
     this.storm = this.body.x - 340;
     this.heat = 0;
     this.boosts.clear();
   }
 
-  private stick() {
+  private axle(side: -1 | 1) {
     const spec = this.spec();
-    const rear = this.terrain(this.body.x - spec.base) + spec.wheel;
-    const front = this.terrain(this.body.x + spec.base) + spec.wheel;
-    this.body.angle = Math.atan2(front - rear, spec.base * 2);
-    this.body.y = (rear + front) / 2 + 18;
+    return {
+      x: this.body.x + side * Math.cos(this.body.angle) * spec.base,
+      y: this.body.y + side * Math.sin(this.body.angle) * spec.base,
+    };
+  }
+
+  private solveWheels() {
+    const b = this.body;
+    const spec = this.spec();
+    let hit = false;
+    for (let pass = 0; pass < 3; pass++) {
+      for (const side of [-1, 1] as const) {
+        const wheel = this.axle(side);
+        const ground = this.terrain(wheel.x) + spec.wheel;
+        if (wheel.y >= ground) continue;
+        hit = true;
+        const err = ground - wheel.y;
+        b.y += err * 0.7;
+        const lever = side * spec.base * Math.cos(b.angle);
+        if (Math.abs(lever) > 6) b.angle += (err / lever) * 0.22;
+        if (b.vy < 40) b.vy = 0;
+        b.angVel *= 0.8;
+      }
+    }
+    return hit;
   }
 
   private frame = (now: number) => {
@@ -263,8 +329,7 @@ export class RidgeClimb {
     this.last = now;
     if (this.mode === "play") this.simulate(dt);
     this.camX = this.body.x;
-    const ground = this.terrain(this.body.x);
-    this.smoothY += (ground - this.smoothY) * Math.min(1, dt * 4.5);
+    this.smoothY += (this.body.y - this.smoothY) * Math.min(1, dt * 5);
     this.camY = this.smoothY;
     this.draw();
     this.raf = requestAnimationFrame(this.frame);
@@ -274,28 +339,53 @@ export class RidgeClimb {
     const b = this.body;
     const spec = this.spec();
     const gas = this.fuel > 0 ? this.gas : 0;
-    if (!this.airborne) {
-      const slope = Math.atan2(this.terrain(b.x + spec.base) - this.terrain(b.x - spec.base), spec.base * 2);
-      const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 280;
-      const brake = this.brake ? 420 : 14;
-      b.vx += (drive - brake - Math.sin(slope) * 240) * dt;
-      b.vx *= 1 - 0.1 * dt;
-      if (b.vx < -24) b.vx = -24;
-      b.x += b.vx * dt;
-      if (b.x < 90) {
-        b.x = 90;
-        b.vx = Math.max(0, b.vx);
+    const rear = this.axle(-1);
+    const front = this.axle(1);
+    const rearDown = rear.y <= this.terrain(rear.x) + spec.wheel + 1;
+    const frontDown = front.y <= this.terrain(front.x) + spec.wheel + 1;
+    const grounded = rearDown || frontDown;
+    this.airborne = !grounded;
+    b.vy -= 1200 * dt;
+    if (grounded) {
+      const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 380;
+      const brake = this.brake ? 700 : 36;
+      b.vx += (drive - brake - Math.sin(b.angle) * 220) * dt;
+      b.vx *= 1 - (0.45 + spec.grip * 0.05) * dt;
+      if (rearDown && frontDown) {
+        const slope = Math.atan2(this.terrain(front.x) - this.terrain(rear.x), Math.max(8, front.x - rear.x));
+        b.angVel += (slope - b.angle) * 10 * dt;
+        b.angVel += (gas * 1.5 - this.brake * 2.1) * dt;
+      } else {
+        b.angVel += (gas * 2.8 - this.brake * 3.2) * dt;
       }
-      this.stick();
-      this.airborne = false;
-      this.spin += (b.vx * dt) / spec.wheel;
-      if (gas && b.vx > 16) this.dust.push({ x: b.x - spec.base, y: this.terrain(b.x - spec.base) + 3, life: 0.28 });
-      const want = (gas ? -0.07 : 0) + (this.brake ? 0.1 : 0);
-      this.pose += (want - this.pose) * Math.min(1, dt * 8);
+      b.angVel *= 1 - 2.2 * dt;
     } else {
-      this.stick();
-      this.airborne = false;
+      b.angVel += (gas * 4.2 - this.brake * 4.6) * spec.air * dt;
+      b.vx += gas * 30 * dt;
+      this.airSpin += b.angVel * dt;
     }
+    b.vx = Math.max(-16, Math.min(460, b.vx));
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.angle += b.angVel * dt;
+    if (b.x < 90) {
+      b.x = 90;
+      b.vx = Math.max(0, b.vx);
+    }
+    const contact = this.solveWheels();
+    if (contact) {
+      if (Math.abs(this.airSpin) > Math.PI * 1.7) {
+        this.flips += 1;
+        this.bank += 3;
+        this.blip(420, 880);
+      }
+      this.airSpin = 0;
+    }
+    this.spin += (b.vx * dt) / spec.wheel;
+    if (gas && grounded && b.vx > 20) this.dust.push({ x: this.axle(-1).x, y: this.terrain(this.axle(-1).x) + 3, life: 0.28 });
+    const headX = b.x - Math.sin(b.angle) * 34;
+    const headY = b.y + Math.cos(b.angle) * 34;
+    if (headY < this.terrain(headX)) this.finish();
     if (gas) this.fuel -= (7.5 + spec.accel * 1.4) * dt;
     else if (Math.abs(b.vx) > 20) this.fuel -= 0.45 * dt;
     this.fuel = Math.max(0, this.fuel);
@@ -499,7 +589,7 @@ export class RidgeClimb {
       ctx.fillStyle = "#1b140c";
       ctx.font = "700 22px Outfit, sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText("Hold gas. The storm is behind you.", this.w / 2, this.h * 0.22);
+      ctx.fillText("Right side gas. Left side brake.", this.w / 2, this.h * 0.2);
     }
   }
 
@@ -595,19 +685,18 @@ export class RidgeClimb {
     const ctx = this.ctx;
     const spec = this.spec();
     const scale = this.scale();
-    const rearX = this.body.x - spec.base;
-    const frontX = this.body.x + spec.base;
+    const rear = this.axle(-1);
+    const front = this.axle(1);
     const rad = spec.wheel * scale;
-    const rs = { x: this.sx(rearX), y: this.sy(this.terrain(rearX) + spec.wheel) };
-    const fs = { x: this.sx(frontX), y: this.sy(this.terrain(frontX) + spec.wheel) };
+    const rs = { x: this.sx(rear.x), y: this.sy(rear.y) };
+    const fs = { x: this.sx(front.x), y: this.sy(front.y) };
     const midX = (rs.x + fs.x) / 2;
     const midY = (rs.y + fs.y) / 2;
     const angle = Math.atan2(fs.y - rs.y, fs.x - rs.x);
-    const base = spec.base * scale;
-    const bob = Math.sin(this.spin * 2) * Math.min(2.4, Math.abs(this.body.vx) * 0.012);
+    const base = Math.hypot(fs.x - rs.x, fs.y - rs.y) / 2;
     ctx.save();
-    ctx.translate(midX, midY + bob);
-    ctx.rotate(angle + this.pose);
+    ctx.translate(midX, midY);
+    ctx.rotate(angle);
     if (spec.id === "truck") this.drawTruckBody(base, rad);
     else if (spec.id === "jeep") this.drawJeepBody(base, rad);
     else this.drawScramblerBody(base, rad);
