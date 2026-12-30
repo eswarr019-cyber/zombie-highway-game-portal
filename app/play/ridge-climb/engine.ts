@@ -365,7 +365,7 @@ export class RidgeClimb {
   }
 
   private scale() {
-    return Math.min(this.w, this.h) / 250;
+    return Math.min(this.w, this.h) / 210;
   }
 
   private sx(x: number) {
@@ -402,7 +402,7 @@ export class RidgeClimb {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    this.drawBike(fit);
+    this.drawBike();
     if (this.mode === "ready") {
       ctx.fillStyle = "#1b140c";
       ctx.font = "700 22px Outfit, sans-serif";
@@ -455,11 +455,11 @@ export class RidgeClimb {
       else ctx.lineTo(px, py);
     }
     ctx.strokeStyle = "#8a5a32";
-    ctx.lineWidth = 22;
+    ctx.lineWidth = 8;
     ctx.lineCap = "round";
     ctx.stroke();
     ctx.strokeStyle = "#5f8f3e";
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 4;
     ctx.stroke();
   }
 
@@ -487,69 +487,55 @@ export class RidgeClimb {
     }
   }
 
-  private fitVehicle() {
-    const spec = this.spec();
-    const img = this.art[spec.id];
-    const aspect = img.naturalWidth > 0 ? img.naturalHeight / img.naturalWidth : 0.75;
-    const rearX = this.body.x - spec.base;
-    const frontX = this.body.x + spec.base;
-    const angle = Math.atan2(this.terrain(frontX) - this.terrain(rearX), frontX - rearX);
-    let drawW = Math.min(this.w * 0.5, (this.h * 0.4) / aspect);
-    const padBase = Math.max(14, this.w * 0.04);
-    drawW = Math.min(drawW, this.w - padBase * 2 - 8);
-    const drawH = drawW * aspect;
-    const tilt = Math.abs(Math.sin(angle)) * drawH * 0.45;
-    const pad = Math.max(14, this.w * 0.04) + tilt;
-    const half = drawW / 2;
-    let viewX = this.w * 0.48;
-    viewX = Math.max(pad + half, Math.min(this.w - pad - half, viewX));
-    return { drawW, drawH, angle, viewX };
+  private layout(id: VehicleId) {
+    if (id === "jeep") return { rear: 0.18, front: 0.8, y: 0.86, r: 0.13 };
+    if (id === "truck") return { rear: 0.17, front: 0.85, y: 0.87, r: 0.12 };
+    return { rear: 0.151, front: 0.84, y: 0.9, r: 0.1 };
   }
 
-  private drawBike(fit: { drawW: number; drawH: number; angle: number }) {
+  private fitVehicle() {
+    const spec = this.spec();
+    const lay = this.layout(spec.id);
+    const scale = this.scale();
+    const dist = spec.base * 2 * scale;
+    const drawW = dist / (lay.front - lay.rear);
+    const tail = lay.rear * drawW + 36;
+    const nose = (1 - lay.front) * drawW + 28;
+    let rearScreen = this.w * 0.34;
+    rearScreen = Math.max(tail, Math.min(this.w - nose - dist, rearScreen));
+    const viewX = rearScreen + spec.base * scale;
+    return { viewX };
+  }
+
+  private drawBike() {
     const ctx = this.ctx;
     const spec = this.spec();
     const img = this.art[spec.id];
+    const lay = this.layout(spec.id);
+    if (!img.complete || img.naturalWidth <= 0) return;
     const rearX = this.body.x - spec.base;
     const frontX = this.body.x + spec.base;
-    const gy = (this.terrain(rearX) + this.terrain(frontX)) / 2;
-    const mx = (rearX + frontX) / 2;
+    const scale = this.scale();
+    const drawW = (spec.base * 2 * scale) / (lay.front - lay.rear);
+    const drawH = drawW * (img.naturalHeight / img.naturalWidth);
+    const rad = lay.r * drawH;
+    const radWorld = rad / scale;
+    const rs = { x: this.sx(rearX), y: this.sy(this.terrain(rearX) + radWorld) };
+    const fs = { x: this.sx(frontX), y: this.sy(this.terrain(frontX) + radWorld) };
+    const angle = Math.atan2(fs.y - rs.y, fs.x - rs.x);
     ctx.save();
-    ctx.translate(this.sx(mx), this.sy(gy));
-    ctx.rotate(-fit.angle);
-    ctx.fillStyle = "rgba(60,40,20,0.28)";
-    ctx.beginPath();
-    ctx.ellipse(0, 6, fit.drawW * 0.28, 8, 0, 0, Math.PI * 2);
-    ctx.fill();
-    if (img.complete && img.naturalWidth > 0) {
-      const lift = Math.max(6, fit.drawH * 0.03);
-      ctx.drawImage(img, -fit.drawW / 2, -fit.drawH - lift, fit.drawW, fit.drawH);
-      for (const wheel of this.tires(spec.id)) {
-        const lx = -fit.drawW / 2 + wheel.x * fit.drawW;
-        const ly = -fit.drawH + wheel.y * fit.drawH - lift;
-        this.drawTire(lx, ly, wheel.r * fit.drawH);
-      }
+    ctx.translate(rs.x, rs.y);
+    ctx.rotate(angle);
+    ctx.drawImage(img, -lay.rear * drawW, -lay.y * drawH, drawW, drawH);
+    ctx.globalCompositeOperation = "destination-out";
+    for (const frac of [0, lay.front - lay.rear]) {
+      ctx.beginPath();
+      ctx.arc(frac * drawW, 0, rad * 0.96, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
-  }
-
-  private tires(id: VehicleId) {
-    if (id === "jeep") {
-      return [
-        { x: 0.16, y: 0.84, r: 0.15 },
-        { x: 0.78, y: 0.84, r: 0.15 },
-      ];
-    }
-    if (id === "truck") {
-      return [
-        { x: 0.17, y: 0.86, r: 0.13 },
-        { x: 0.85, y: 0.86, r: 0.13 },
-      ];
-    }
-    return [
-      { x: 0.151, y: 0.895, r: 0.1 },
-      { x: 0.84, y: 0.895, r: 0.1 },
-    ];
+    this.drawTire(rs.x, rs.y, rad);
+    this.drawTire(fs.x, fs.y, rad);
   }
 
   private drawTire(x: number, y: number, rad: number) {
