@@ -75,6 +75,12 @@ export class RidgeClimb {
   private camY = 0;
   private viewX = 0;
   private spin = 0;
+  private smoothY = 210;
+  private pose = 0;
+  private tireGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private grit: AudioBufferSourceNode | null = null;
+  private wasBrake = false;
   private storm = -260;
   private heat = 0;
   private boosts = new Set<number>();
@@ -132,6 +138,7 @@ export class RidgeClimb {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     this.engineOsc?.stop();
+    this.grit?.stop();
     const probe = (window as unknown as { __controlsTest?: { getX?: () => number } }).__controlsTest;
     if (probe?.getX) delete (window as unknown as { __controlsTest?: unknown }).__controlsTest;
   }
@@ -153,6 +160,7 @@ export class RidgeClimb {
     if (this.mode === "play" || this.mode === "ready") this.mode = "pause";
     this.gas = 0;
     this.brake = 0;
+    this.hum(0, 0);
   }
 
   resume() {
@@ -235,6 +243,8 @@ export class RidgeClimb {
     this.stick();
     this.camX = this.body.x;
     this.camY = this.terrain(this.body.x);
+    this.smoothY = this.camY;
+    this.pose = 0;
     this.storm = this.body.x - 340;
     this.heat = 0;
     this.boosts.clear();
@@ -253,7 +263,9 @@ export class RidgeClimb {
     this.last = now;
     if (this.mode === "play") this.simulate(dt);
     this.camX = this.body.x;
-    this.camY = this.terrain(this.body.x);
+    const ground = this.terrain(this.body.x);
+    this.smoothY += (ground - this.smoothY) * Math.min(1, dt * 4.5);
+    this.camY = this.smoothY;
     this.draw();
     this.raf = requestAnimationFrame(this.frame);
   };
@@ -264,10 +276,10 @@ export class RidgeClimb {
     const gas = this.fuel > 0 ? this.gas : 0;
     if (!this.airborne) {
       const slope = Math.atan2(this.terrain(b.x + spec.base) - this.terrain(b.x - spec.base), spec.base * 2);
-      const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 200;
-      const brake = this.brake ? 260 : 0;
-      b.vx += (drive - brake - Math.sin(slope) * 340) * dt;
-      b.vx *= 1 - (0.4 + spec.grip * 0.12) * dt;
+      const drive = gas * spec.accel * (1 + this.ranks.engine * 0.16) * 280;
+      const brake = this.brake ? 420 : 14;
+      b.vx += (drive - brake - Math.sin(slope) * 240) * dt;
+      b.vx *= 1 - 0.1 * dt;
       if (b.vx < -24) b.vx = -24;
       b.x += b.vx * dt;
       if (b.x < 90) {
@@ -278,6 +290,8 @@ export class RidgeClimb {
       this.airborne = false;
       this.spin += (b.vx * dt) / spec.wheel;
       if (gas && b.vx > 16) this.dust.push({ x: b.x - spec.base, y: this.terrain(b.x - spec.base) + 3, life: 0.28 });
+      const want = (gas ? -0.07 : 0) + (this.brake ? 0.1 : 0);
+      this.pose += (want - this.pose) * Math.min(1, dt * 8);
     } else {
       this.stick();
       this.airborne = false;
@@ -296,6 +310,8 @@ export class RidgeClimb {
     if (this.coastT > 1.35 || b.y < this.terrain(b.x) - 520) this.finish();
     for (const puff of this.dust) puff.life -= dt;
     this.dust = this.dust.filter((puff) => puff.life > 0).slice(-24);
+    if (this.brake && !this.wasBrake) this.chirp();
+    this.wasBrake = this.brake > 0;
     this.hum(gas, Math.abs(b.vx));
     this.push();
   }
@@ -588,9 +604,10 @@ export class RidgeClimb {
     const midY = (rs.y + fs.y) / 2;
     const angle = Math.atan2(fs.y - rs.y, fs.x - rs.x);
     const base = spec.base * scale;
+    const bob = Math.sin(this.spin * 2) * Math.min(2.4, Math.abs(this.body.vx) * 0.012);
     ctx.save();
-    ctx.translate(midX, midY);
-    ctx.rotate(angle);
+    ctx.translate(midX, midY + bob);
+    ctx.rotate(angle + this.pose);
     if (spec.id === "truck") this.drawTruckBody(base, rad);
     else if (spec.id === "jeep") this.drawJeepBody(base, rad);
     else this.drawScramblerBody(base, rad);
@@ -900,23 +917,77 @@ export class RidgeClimb {
     if (this.audio.state === "suspended") void this.audio.resume();
     if (!this.engineOsc && this.audio) {
       const osc = this.audio.createOscillator();
-      const gain = this.audio.createGain();
+      const tone = this.audio.createGain();
       osc.type = "sawtooth";
-      osc.frequency.value = 70;
-      gain.gain.value = 0;
-      osc.connect(gain);
-      gain.connect(this.audio.destination);
+      osc.frequency.value = 62;
+      tone.gain.value = 0;
+      const body = this.audio.createBiquadFilter();
+      body.type = "lowpass";
+      body.frequency.value = 420;
+      osc.connect(body);
+      body.connect(tone);
+      tone.connect(this.audio.destination);
       osc.start();
       this.engineOsc = osc;
-      this.engineGain = gain;
+      this.engineGain = tone;
+      const seconds = 1;
+      const buffer = this.audio.createBuffer(1, this.audio.sampleRate * seconds, this.audio.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const grit = this.audio.createBufferSource();
+      grit.buffer = buffer;
+      grit.loop = true;
+      const dirt = this.audio.createBiquadFilter();
+      dirt.type = "lowpass";
+      dirt.frequency.value = 320;
+      this.tireGain = this.audio.createGain();
+      this.tireGain.gain.value = 0;
+      grit.connect(dirt);
+      dirt.connect(this.tireGain);
+      this.tireGain.connect(this.audio.destination);
+      const air = this.audio.createBiquadFilter();
+      air.type = "bandpass";
+      air.frequency.value = 900;
+      this.windGain = this.audio.createGain();
+      this.windGain.gain.value = 0;
+      grit.connect(air);
+      air.connect(this.windGain);
+      this.windGain.connect(this.audio.destination);
+      grit.start();
+      this.grit = grit;
     }
   }
 
   private hum(gas: number, speed: number) {
     if (!this.engineOsc || !this.engineGain || !this.audio) return;
     const now = this.audio.currentTime;
-    this.engineOsc.frequency.setTargetAtTime(68 + speed * 0.35 + gas * 30, now, 0.05);
-    this.engineGain.gain.setTargetAtTime(gas ? 0.045 : speed > 30 ? 0.02 : 0, now, 0.05);
+    const rpm = 58 + Math.min(speed, 420) * 0.42 + gas * 78;
+    this.engineOsc.frequency.setTargetAtTime(rpm, now, 0.08);
+    this.engineGain.gain.setTargetAtTime(gas ? 0.055 : speed > 24 ? 0.022 : 0, now, 0.08);
+    this.tireGain?.gain.setTargetAtTime(Math.min(0.045, speed * 0.00012), now, 0.08);
+    this.windGain?.gain.setTargetAtTime(Math.min(0.03, speed * 0.00008), now, 0.1);
+  }
+
+  private chirp() {
+    this.arm();
+    const ctx = this.audio;
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = 1200;
+    osc.type = "square";
+    const now = ctx.currentTime;
+    osc.frequency.setValueAtTime(220, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.12);
+    gain.gain.setValueAtTime(0.03, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
   }
 
   private blip(from: number, to: number) {

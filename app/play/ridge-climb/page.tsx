@@ -13,6 +13,8 @@ export default function RidgePage() {
   const [garage, setGarage] = useState<GarageCard | null>(null);
   const [paused, setPaused] = useState(false);
   const [run, setRun] = useState(0);
+  const [gasOn, setGasOn] = useState(false);
+  const [brakeOn, setBrakeOn] = useState(false);
 
   useEffect(() => {
     const stored = localStorage.getItem('user');
@@ -60,8 +62,14 @@ export default function RidgePage() {
             <button type="button" className="pointer-events-auto h-10 rounded-full bg-black/60 px-4 text-sm text-[#f4efe6]" onClick={() => { gameRef.current?.pause(); setPaused(true); setGarage(gameRef.current?.garage() ?? null); }}>Garage</button>
           </div>
         </div>
-        <button type="button" className="pointer-events-auto absolute bottom-8 left-4 h-20 w-20 touch-none rounded-full bg-[#243044] text-sm font-semibold text-white" onPointerDown={(event) => { event.preventDefault(); gameRef.current?.setBrake(1); }} onPointerUp={() => gameRef.current?.setBrake(0)} onPointerLeave={() => gameRef.current?.setBrake(0)} onPointerCancel={() => gameRef.current?.setBrake(0)}>Brake</button>
-        <button type="button" className="pointer-events-auto absolute right-4 bottom-8 h-24 w-24 touch-none rounded-full bg-[#e85d4c] text-base font-semibold text-white" onPointerDown={(event) => { event.preventDefault(); gameRef.current?.setGas(1); }} onPointerUp={() => gameRef.current?.setGas(0)} onPointerLeave={() => gameRef.current?.setGas(0)} onPointerCancel={() => gameRef.current?.setGas(0)}>Gas</button>
+        <button type="button" aria-label="Brake" className={`pointer-events-auto absolute bottom-6 left-4 flex h-24 w-24 touch-none select-none flex-col items-center justify-center rounded-[1.6rem] border-4 text-white shadow-[0_8px_0_#111820] transition-transform ${brakeOn ? 'translate-y-1 scale-95 border-white bg-[#3d5168] shadow-[0_3px_0_#111820]' : 'border-[#9eb0c4] bg-[#243044]'}`} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setBrakeOn(true); gameRef.current?.setBrake(1); }} onPointerUp={() => { setBrakeOn(false); gameRef.current?.setBrake(0); }} onPointerCancel={() => { setBrakeOn(false); gameRef.current?.setBrake(0); }}>
+          <span className="text-3xl leading-none">▮</span>
+          <span className="text-[11px] font-bold tracking-[0.16em]">BRAKE</span>
+        </button>
+        <button type="button" aria-label="Gas" className={`pointer-events-auto absolute right-4 bottom-6 flex h-28 w-28 touch-none select-none flex-col items-center justify-center rounded-[1.8rem] border-4 text-white shadow-[0_8px_0_#8a2418] transition-transform ${gasOn ? 'translate-y-1 scale-95 border-white bg-[#ff6a45] shadow-[0_3px_0_#8a2418]' : 'border-[#ffd0c2] bg-[#e23b32]'}`} onPointerDown={(event) => { event.preventDefault(); event.currentTarget.setPointerCapture(event.pointerId); setGasOn(true); gameRef.current?.setGas(1); }} onPointerUp={() => { setGasOn(false); gameRef.current?.setGas(0); }} onPointerCancel={() => { setGasOn(false); gameRef.current?.setGas(0); }}>
+          <span className="text-4xl leading-none">▲</span>
+          <span className="text-xs font-bold tracking-[0.16em]">GAS</span>
+        </button>
       </div>
       {garage ? (
         <div className="absolute inset-0 z-20 flex items-end justify-center bg-black/50 p-4">
